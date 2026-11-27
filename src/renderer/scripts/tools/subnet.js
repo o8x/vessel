@@ -536,6 +536,11 @@
         href: (ip) => `https://iplocation.io/ip/${encodeURIComponent(ip)}`,
       },
       {
+        icon: 'search',
+        site: 'ip.chinaz.com',
+        href: (ip) => `https://ip.chinaz.com/${encodeURIComponent(ip)}`,
+      },
+      {
         icon: 'whois',
         site: 'CNNIC WHOIS',
         href: (ip) => `https://webwhois.cnnic.cn/WhoisServlet?queryType=Host&domain=${encodeURIComponent(ip)}`,
