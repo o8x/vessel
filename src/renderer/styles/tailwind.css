@@ -152,6 +152,23 @@
     border-color: var(--color-accent);
     box-shadow: var(--focus-ring);
   }
+  /* 代码块（WHOIS / RDAP 输出等原始文本）：等宽字体 + 纵向滚动，允许选中复制。 */
+  .code-block {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface-2);
+    color: var(--color-fg);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.55;
+    white-space: pre;
+    overflow: auto;
+    max-height: 320px;
+    user-select: text;
+    cursor: text;
+  }
   /* SSH 分组手风琴（设置 · SSH 管理、主界面 SSH 管理）。默认全部展开。 */
   .accordion {
     @apply flex flex-col gap-card;

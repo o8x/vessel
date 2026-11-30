@@ -1,7 +1,7 @@
 'use strict';
 
 (function registerSubnetTool() {
-  const { Icons, el, section, field, resultRow, createGeoRow, createSelect } = window.ShipsUI;
+  const { Icons, el, section, field, resultRow, createGeoRow, createSelect, copyText } = window.ShipsUI;
   const i18n = window.ShipsI18n;
 
   i18n.extend({
@@ -69,6 +69,16 @@
         dnsLoading: '查询中…',
         dnsFailed: '查询失败：{error}',
         dnsResult: '{type} 记录 {count} 条',
+        whoisTitle: 'WHOIS 查询',
+        whoisPlaceholder: 'IP 地址，如 113.108.83.60',
+        whoisQuery: '查询',
+        whoisHint: '优先执行系统 whois 命令（whois -h whois.apnic.net <IP>）；没有 whois 命令时改用 RDAP（https://rdap.apnic.net/ip/<IP>）并输出格式化 JSON',
+        whoisEmpty: '请输入 IP 地址',
+        whoisLoading: '查询中…',
+        whoisFailed: '查询失败：{error}',
+        whoisSourceWhois: '来源：whois 命令（{server}）',
+        whoisSourceRdap: '来源：RDAP（{server}）',
+        whoisFallback: '未找到 whois 命令，已回退 RDAP',
       },
     },
     en: {
@@ -135,6 +145,16 @@
         dnsLoading: 'Querying…',
         dnsFailed: 'Lookup failed: {error}',
         dnsResult: '{count} {type} record(s)',
+        whoisTitle: 'WHOIS lookup',
+        whoisPlaceholder: 'IP address, e.g. 113.108.83.60',
+        whoisQuery: 'Query',
+        whoisHint: 'Runs the system whois command (whois -h whois.apnic.net <IP>); without whois it falls back to RDAP (https://rdap.apnic.net/ip/<IP>) and prints formatted JSON',
+        whoisEmpty: 'Enter an IP address',
+        whoisLoading: 'Querying…',
+        whoisFailed: 'Lookup failed: {error}',
+        whoisSourceWhois: 'Source: whois command ({server})',
+        whoisSourceRdap: 'Source: RDAP ({server})',
+        whoisFallback: 'whois command not found, fell back to RDAP',
       },
     },
   });
@@ -702,6 +722,7 @@
         geoToken += 1;
         setGeoLinks('');
         geoRow.set(null);
+        setWhoisIp(formatIPv6(parsed.value, true));
         updateV6(parsed);
         updateSplit(parsed);
         return;
@@ -738,6 +759,7 @@
       rows.scope.set(i18n.t(`subnet.${scopeOf(ip)}`));
 
       lookupGeo(intToIp(ip));
+      setWhoisIp(intToIp(ip));
       updateSplit(parsed);
     }
 
@@ -826,7 +848,101 @@
       runDnsQuery();
     });
 
-    container.append(inputSection, geoSection, baseSection, v6FormSection, calcSection, calc6Section, splitSection, dnsSection);
+    /* ------------------------------ WHOIS 查询 ------------------------------
+       优先执行系统 whois 命令（whois -h whois.apnic.net <IP>），输出原始文本；
+       系统没有 whois 命令时回退 RDAP（https://rdap.apnic.net/ip/<IP>），输出格式化 JSON。 */
+    const whoisSection = section(i18n.t('subnet.whoisTitle'));
+    whoisSection.id = 'whois-section';
+    const whoisRow = el('div', { class: 'flex items-center gap-2' });
+    const whoisInput = field(null, {
+      placeholder: i18n.t('subnet.whoisPlaceholder'),
+      spellcheck: 'false',
+    }).input;
+    whoisInput.id = 'whois-input';
+    whoisInput.classList.add('min-w-0', 'flex-1');
+    const whoisBtn = el('button', { class: 'btn shrink-0 px-2 py-1.5 text-[12px]', type: 'button' }, i18n.t('subnet.whoisQuery'));
+    whoisBtn.id = 'whois-query';
+    const whoisCopy = el('button', {
+      class: 'icon-btn h-6 w-6 shrink-0',
+      type: 'button',
+      'data-tip': i18n.t('common.copy'),
+    });
+    whoisCopy.innerHTML = Icons.copy(14);
+    whoisCopy.style.visibility = 'hidden';
+    whoisRow.append(whoisInput, whoisBtn, whoisCopy);
+    whoisSection.appendChild(whoisRow);
+    const whoisHint = el('div', { class: 'mt-1 text-[11px] text-fg-muted' }, i18n.t('subnet.whoisHint'));
+    whoisSection.appendChild(whoisHint);
+    const whoisBlock = el('pre', { class: 'code-block hidden' });
+    whoisBlock.id = 'whois-output';
+    whoisSection.appendChild(whoisBlock);
+
+    // 用户手动改过输入框后不再自动覆盖（自动填充只跟随上方主输入框解析出的 IP）。
+    let whoisTouched = false;
+    whoisInput.addEventListener('input', () => {
+      whoisTouched = true;
+    });
+
+    function setWhoisIp(ip) {
+      if (whoisTouched) return;
+      whoisInput.value = ip || '';
+    }
+
+    async function runWhoisQuery() {
+      const address = whoisInput.value.trim();
+      whoisBlock.textContent = '';
+      whoisBlock.classList.add('hidden');
+      whoisCopy.style.visibility = 'hidden';
+      if (!address) {
+        whoisHint.textContent = i18n.t('subnet.whoisEmpty');
+        whoisHint.style.color = 'var(--color-danger)';
+        return;
+      }
+      whoisHint.textContent = i18n.t('subnet.whoisLoading');
+      whoisHint.style.color = '';
+      let result = null;
+      try {
+        result = await window.ships.whoisLookup(address);
+      } catch (err) {
+        result = { ok: false, error: err.message };
+      }
+      if (!result || !result.ok) {
+        whoisHint.textContent = i18n.t('subnet.whoisFailed', { error: (result && result.error) || 'error' });
+        whoisHint.style.color = 'var(--color-danger)';
+        return;
+      }
+      const source =
+        result.source === 'rdap'
+          ? i18n.t('subnet.whoisSourceRdap', { server: result.server || 'rdap.apnic.net' })
+          : i18n.t('subnet.whoisSourceWhois', { server: result.server || 'whois.apnic.net' });
+      whoisHint.textContent =
+        result.reason === 'missing-command' ? `${source} · ${i18n.t('subnet.whoisFallback')}` : source;
+      whoisHint.style.color = '';
+      whoisBlock.textContent = result.output || '';
+      whoisBlock.classList.remove('hidden');
+      whoisCopy.style.visibility = 'visible';
+    }
+
+    whoisBtn.addEventListener('click', runWhoisQuery);
+    whoisInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      runWhoisQuery();
+    });
+    whoisCopy.addEventListener('click', async () => {
+      const text = whoisBlock.textContent || '';
+      if (!text) return;
+      const ok = await copyText(text);
+      if (!ok) return;
+      whoisCopy.innerHTML = Icons.check(14);
+      whoisCopy.style.color = 'var(--color-success)';
+      setTimeout(() => {
+        whoisCopy.innerHTML = Icons.copy(14);
+        whoisCopy.style.color = '';
+      }, (window.ShipsConstants && window.ShipsConstants.COPY_FEEDBACK_MS) || 1200);
+    });
+
+    container.append(inputSection, geoSection, baseSection, v6FormSection, calcSection, calc6Section, splitSection, dnsSection, whoisSection);
     update();
   }
 

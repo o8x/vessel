@@ -63,6 +63,7 @@ const IPC = {
 
   GEO_LOOKUP: 'geo:lookup',
   DNS_LOOKUP: 'dns:lookup',
+  WHOIS_LOOKUP: 'whois:lookup',
   LOCAL_ADDRESS: 'app:local-address',
   DEVTOOLS_OPEN: 'devtools:open',
 

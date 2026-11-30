@@ -33,6 +33,7 @@ const api = {
   saveImage: (payload) => ipcRenderer.invoke(IPC.SAVE_IMAGE, payload),
   geoLookup: (ip) => ipcRenderer.invoke(IPC.GEO_LOOKUP, ip),
   dnsLookup: (host, type) => ipcRenderer.invoke(IPC.DNS_LOOKUP, { host, type }),
+  whoisLookup: (ip) => ipcRenderer.invoke(IPC.WHOIS_LOOKUP, { ip }),
   localAddress: (kind) => ipcRenderer.invoke(IPC.LOCAL_ADDRESS, { kind }),
   clipboard: {
     list: () => ipcRenderer.invoke(IPC.CLIPBOARD_LIST),

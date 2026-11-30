@@ -165,6 +165,7 @@
 | `clipboard:copy` | `id` | `{ ok, error? }` | 文本用 `writeText`，图片用 `ClipboardItem` 写回 |
 | `clipboard:clear` | — | `{ ok }` | 清空历史（不清空系统剪贴板） |
 | `dns:lookup` | `{ host, type }`（`type` 可空：`a`/`aaaa`/`mx`/`txt`/`cname`/`ns`/`soa`/`ptr`；留空时**输入是 IP 自动按 `ptr`、否则按 `a`**） | `{ ok, type, host, records?, error? }` | DNS 查询（Node 内置 `dns.promises`）：`records` 为字符串数组（MX 为「优先级 + 交换主机」，TXT 已按段拼接，SOA 已拼成一行）；失败返回 `{ ok: false, error }` |
+| `whois:lookup` | `{ ip }`（IPv4 / IPv6 字符串） | `{ ok, source, server, output?, error? }` | WHOIS 查询：优先执行系统 `whois` 命令（`whois -h whois.apnic.net <IP>`，`source: 'whois'`），`output` 为原始文本；**没有 whois 命令**（或命令失败）时回退 APNIC RDAP（`https://rdap.apnic.net/ip/<IP>`，跟随 3 次重定向，`source: 'rdap'`，另带 `reason: 'missing-command' \| 'command-failed'`），`output` 为格式化 JSON（两空格缩进）；失败返回 `{ ok: false, error }` |
 | `hash:text` | `text` | `{ md5, sha1, sha256, sha384, sha512, crc32, fnv1a32, fnv1a64, xxhash64, cityhash64 }` | 计算文本哈希（全部 10 种算法） |
 | `hash:file` | `file`（绝对路径） | `{ ok, hashes?, info?, error? }` | 流式计算文件哈希（全部 10 种算法；`cityhash64` 因算法依赖尾部字节，走「两次读取」） |
 | `hash:algorithms` | — | `[{ id, label }]` | 返回可用哈希算法清单（渲染层据此生成结果行，避免两侧各写一份） |
