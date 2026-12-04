@@ -2,6 +2,15 @@
 
 > 记录面向用户的功能变化，技术细节不在此展开。
 
+## v6.16.0 - 2026-12-04
+
+### 新增
+
+- Multi-select in the file manager and split user events into a separate log
+- Ssh recent hosts, saved password autofill and remote file delete
+- WHOIS lookup section below DNS query in the IP tool
+- Chinaz IP lookup link to geolocation shortcuts
+
 ## v6.15.1 - 2026-11-26
 
 ### 修复
