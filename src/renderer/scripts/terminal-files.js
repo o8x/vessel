@@ -113,6 +113,8 @@
           hide({ destroy: true });
           window.ships.fileWindow.open(t, dir);
         },
+        // 路径行最左侧的关闭图标：收起内嵌面板（与终端右键「切换文件管理器」一致）。
+        onClose: () => toggle(),
         // 右键「文件传输」：打开穿梭框窗口，左侧定位到当前 SSH 连接与该目录。
         onOpenTransfer: (info) => {
           const conn = (info && info.connection) || {};

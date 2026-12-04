@@ -28,6 +28,7 @@ window.ShipsI18n = (function createI18n() {
         confirm: '确定',
         unknown: '未知',
         loading: '加载中',
+        recentUsed: '上次使用',
       },
       tools: {
         timestamp: '时间戳转换',
@@ -80,6 +81,7 @@ window.ShipsI18n = (function createI18n() {
         confirm: 'OK',
         unknown: 'Unknown',
         loading: 'Loading',
+        recentUsed: 'Last used',
       },
       tools: {
         timestamp: 'Timestamp',

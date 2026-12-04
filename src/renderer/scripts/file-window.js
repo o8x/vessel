@@ -312,45 +312,46 @@
   async function refreshPicker() {
     if (!picker) return;
     applyLocale();
+    let hosts = [];
+    let recent = [];
     try {
       const result = await window.ships.ssh.list();
       hosts = (result && result.hosts) || [];
+      recent = (result && result.recent) || [];
     } catch (err) {
       hosts = [];
+      recent = [];
     }
     // 占位「SSH」不再作为可选项出现（仅未选择时显示在触发器上）。
-    // 顺序：有分组的主机（按分组出现顺序）在前，未分组的主机排最后。
-    const grouped = [];
-    const byGroup = new Map();
-    const ungrouped = [];
-    for (const host of hosts) {
-      const group = host.group || '';
-      if (!group) {
-        ungrouped.push(host);
-        continue;
-      }
-      const key = group.toLowerCase();
-      if (!byGroup.has(key)) {
-        const section = { name: group, hosts: [] };
-        byGroup.set(key, section);
-        grouped.push(section);
-      }
-      byGroup.get(key).hosts.push(host);
-    }
-    const sections = grouped.length + (ungrouped.length ? 1 : 0);
-    const showHeaders = sections > 1;
+    // 顺序：**「上次使用」分组在最前**（见 scripts/ssh-hosts.js），其余有分组的主机
+    //（按分组出现顺序）在前，未分组的主机排最后。
+    const helper = window.ShipsSshHosts;
+    const sections = helper ? helper.sections(hosts, recent) : [];
     const options = [];
     const pushHost = (host) => {
       const address = host.user ? `${host.user}@${host.hostName}` : String(host.hostName || host.alias || '');
       options.push({ value: host.alias, label: address });
     };
-    for (const section of grouped) {
-      if (showHeaders) options.push({ header: true, label: section.name });
-      for (const host of section.hosts) pushHost(host);
-    }
-    if (ungrouped.length) {
-      if (showHeaders) options.push({ header: true, label: i18n.t('fileWin.ungrouped') });
-      for (const host of ungrouped) pushHost(host);
+    if (!helper) {
+      // 兜底（分组脚本未加载）：平铺列出。
+      for (const host of hosts) pushHost(host);
+    } else {
+      const showHeaders = sections.length > 1;
+      for (const section of sections) {
+        if (!section.key) {
+          if (showHeaders) options.push({ header: true, label: i18n.t('fileWin.ungrouped') });
+          for (const host of section.hosts) pushHost(host);
+          continue;
+        }
+        const isRecent = section.key === helper.RECENT_KEY;
+        if (showHeaders || isRecent) {
+          options.push({
+            header: true,
+            label: isRecent ? i18n.t('common.recentUsed') : section.label,
+          });
+        }
+        for (const host of section.hosts) pushHost(host);
+      }
     }
     // 也允许当前目标不在 config 里（手动 ssh）时仍显示为一项。
     if (currentTarget && !options.some((option) => option.value === currentTarget)) {

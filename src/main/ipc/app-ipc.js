@@ -19,6 +19,7 @@ const {
   FILE_LAYOUT_FILE,
   FILE_WINDOW_LAYOUT_FILE,
   CD_HISTORY_FILE,
+  SSH_RECENT_FILE,
   MAIN_WINDOW_FILE,
 } = require('../utils/paths');
 
@@ -81,7 +82,8 @@ function registerAppIpc(ipcMain) {
     return { ok: false, error: 'not-found' };
   });
 
-  // 一键清理「非业务数据」：窗口位置 / 尺寸、文件管理列宽与面板高度、cd 历史等。
+  // 一键清理「非业务数据」：窗口位置 / 尺寸、文件管理列宽与面板高度、cd 历史、
+  // SSH「上次使用」记录等。
   // 不动 settings.json（偏好 / 业务设置）、日志与 ~/.ssh/config。
   ipcMain.handle(IPC.CLEAR_DATA, () => {
     const files = [
@@ -92,6 +94,7 @@ function registerAppIpc(ipcMain) {
       FILE_LAYOUT_FILE,
       FILE_WINDOW_LAYOUT_FILE,
       CD_HISTORY_FILE,
+      SSH_RECENT_FILE,
     ];
     for (const file of files) {
       try {
@@ -150,10 +153,14 @@ function registerAppIpc(ipcMain) {
     return { path: result.filePaths[0] };
   });
 
-  // Multi-file picker for SFTP upload (file manager's upload button).
+  // 多选上传（文件管理器的上传按钮 / 右键「上传」）：macOS 的 NSOpenPanel 同时打开
+  // 「可选文件」与「可选目录」两个开关，因此文件与目录都能选；Windows / Linux 的系统
+  // 对话框无法同时选两者（Electron 在这两个平台上会退化为目录选择器）。
   ipcMain.handle(IPC.DIALOG_OPEN_FILES, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const dialogOptions = { properties: ['openFile', 'multiSelections', 'showHiddenFiles'] };
+    const dialogOptions = {
+      properties: ['openFile', 'openDirectory', 'multiSelections', 'showHiddenFiles'],
+    };
     const result = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
     if (result.canceled || !result.filePaths.length) return { paths: [] };
     return { paths: result.filePaths };

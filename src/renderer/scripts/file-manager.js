@@ -62,6 +62,7 @@
         button: '文件',
         home: '家目录',
         refresh: '刷新',
+        close: '关闭',
         cdEnter: '进入该目录',
         openInTerminal: '在终端打开',
         openTransfer: '文件传输',
@@ -82,6 +83,13 @@
         editFile: '编辑文件',
         copyPath: '复制路径',
         copyReference: '复制引用',
+        delete: '删除',
+        deleteConfirm: '确认删除 {count} 项？',
+        deleteConfirmAction: '删除',
+        cancel: '取消',
+        deleting: '正在删除 {name}…',
+        deleted: '已删除 {name}',
+        deleteFailed: '删除失败：{error}',
         copiedPath: '已复制路径：{path}',
         copiedReference: '已复制引用：{reference}',
         copiedCell: '已复制：{value}',
@@ -121,6 +129,7 @@
         button: 'Files',
         home: 'Home',
         refresh: 'Refresh',
+        close: 'Close',
         cdEnter: 'Enter this directory (cd in terminal)',
         openInTerminal: 'Open in terminal',
         openTransfer: 'File Transfer',
@@ -141,6 +150,13 @@
         editFile: 'Edit file',
         copyPath: 'Copy path',
         copyReference: 'Copy reference',
+        delete: 'Delete',
+        deleteConfirm: 'Delete {count} item(s)?',
+        deleteConfirmAction: 'Delete',
+        cancel: 'Cancel',
+        deleting: 'Deleting {name}…',
+        deleted: 'Deleted {name}',
+        deleteFailed: 'Delete failed: {error}',
         copiedPath: 'Copied path: {path}',
         copiedReference: 'Copied reference: {reference}',
         copiedCell: 'Copied: {value}',
@@ -341,6 +357,8 @@
     const onLayout = typeof opts.onLayout === 'function' ? opts.onLayout : () => {};
     const onCd = typeof opts.onCd === 'function' ? opts.onCd : null;
     const onPopOut = typeof opts.onPopOut === 'function' ? opts.onPopOut : null;
+    // 内嵌面板：路径行最左侧的关闭图标（收起面板，与终端右键「切换文件管理器」一致）。
+    const onClose = typeof opts.onClose === 'function' ? opts.onClose : null;
     // 独立文件窗口：目录右键「在终端打开」（新开终端、SSH 连接到当前主机并进入该目录）。
     const onOpenInTerminal =
       typeof opts.onOpenInTerminal === 'function' ? opts.onOpenInTerminal : null;
@@ -416,9 +434,18 @@
     wrap.append(main, statusBar);
     root.appendChild(wrap);
 
-    /* path row: [popout][refresh][home][input]
+    /* path row: [close][popout][refresh][home][upload][input]
        分离为独立窗口（仅内嵌面板）放刷新左侧；「在终端 cd 到此目录」已移除，
-       改为目录树右键「进入该目录」（见 makeTreeRow）。 */
+       改为目录树右键「进入该目录」（见 makeTreeRow）。
+       最左侧的关闭图标（仅内嵌面板）= 收起面板（与终端右键「切换文件管理器」一致）；
+       家目录右侧的上传图标 = 选本地文件 / 目录上传到当前目录（与右键「上传」一致）。 */
+    const closeBtn = onClose
+      ? el('button', { class: 'icon-btn fm-path-btn', type: 'button', 'data-tip': i18n.t('filesUi.close') })
+      : null;
+    if (closeBtn) {
+      closeBtn.innerHTML = Icons.x(14);
+      closeBtn.addEventListener('click', () => onClose());
+    }
     const popBtn = onPopOut
       ? el('button', { class: 'icon-btn fm-path-btn', type: 'button', 'data-tip': i18n.t('filesUi.popOut') })
       : null;
@@ -430,8 +457,11 @@
     refreshBtn.innerHTML = Icons.refresh(14);
     const homeBtn = el('button', { class: 'icon-btn fm-path-btn', type: 'button', 'data-tip': i18n.t('filesUi.home') });
     homeBtn.innerHTML = Icons.home(14);
+    const uploadBtn = el('button', { class: 'icon-btn fm-path-btn', type: 'button', 'data-tip': i18n.t('filesUi.upload') });
+    uploadBtn.innerHTML = Icons.arrowUp(14);
+    uploadBtn.addEventListener('click', () => chooseAndUpload(state.cwd));
     const pathInput = el('input', { class: 'fm-path-input', type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: i18n.t('filesUi.pathPlaceholder') });
-    for (const btn of [popBtn, refreshBtn, homeBtn]) {
+    for (const btn of [closeBtn, popBtn, refreshBtn, homeBtn, uploadBtn]) {
       if (btn) pathRow.appendChild(btn);
     }
     pathRow.appendChild(pathInput);
@@ -641,6 +671,7 @@
       }
       items.push(
         { label: i18n.t('filesUi.upload'), icon: 'arrowUp', run: () => chooseAndUpload(path) },
+        { label: i18n.t('filesUi.refresh'), icon: 'refresh', run: () => refreshCurrent() },
         { label: i18n.t('filesUi.copyPath'), icon: 'copy', run: () => copyPath([path]) },
         { label: i18n.t('filesUi.copyReference'), icon: 'copy', run: () => copyReference([path]) }
       );
@@ -972,6 +1003,7 @@
         row.addEventListener('contextmenu', (event) => {
           event.preventDefault();
           // 右键未选中的行：先只选它；已选中的行：保留当前多选。
+          // 菜单里的操作对**全部选中文件**生效（paths = 选中集合）。
           if (!state.selection.has(path)) selectOnly(path);
           state.cellSelection = null;
           setStatusPath(path);
@@ -1021,6 +1053,8 @@
           }
           items.push(
             { label: i18n.t('filesUi.download'), icon: 'download', run: () => downloadFiles(paths) },
+            { label: i18n.t('filesUi.refresh'), icon: 'refresh', run: () => refreshCurrent() },
+            { label: i18n.t('filesUi.delete'), icon: 'trash', run: () => confirmRemoveFiles(paths) },
             { label: i18n.t('filesUi.copyPath'), icon: 'copy', run: () => copyPath(paths) },
             { label: i18n.t('filesUi.copyReference'), icon: 'copy', run: () => copyReference(paths) }
           );
@@ -1129,6 +1163,40 @@
       } else {
         setStatus(i18n.t('filesUi.copyFailed'), true);
       }
+    }
+
+    /* 右键「刷新」：重新读取当前目录（文件列表 + 目录树），并清掉状态栏的完成提示。 */
+    function refreshCurrent() {
+      setStatus('');
+      if (!state.connected) return;
+      state.children.delete(state.cwd);
+      ensureChildren(state.cwd).then(() => renderTree());
+      loadList(state.cwd);
+    }
+
+    /* 右键「删除」：二次确认后经 SFTP 删除选中的远端文件，完成后刷新文件列表。 */
+    function confirmRemoveFiles(paths) {
+      const list = (paths || []).filter(Boolean);
+      if (!state.connected || !list.length) return;
+      openConfirmMenu({
+        message: i18n.t('filesUi.deleteConfirm', { count: list.length }),
+        confirmLabel: i18n.t('filesUi.deleteConfirmAction'),
+        cancelLabel: i18n.t('filesUi.cancel'),
+        run: () => removeFiles(list),
+      });
+    }
+
+    /* 经 SFTP 删除远端文件（逐个），完成后刷新当前目录列表。 */
+    async function removeFiles(paths) {
+      if (!state.connected) return;
+      for (const path of paths) {
+        const name = baseName(path);
+        setStatus(i18n.t('filesUi.deleting', { name }), false);
+        const result = await window.ships.sftp.remove(state.id, path);
+        if (result && result.ok) setStatus(i18n.t('filesUi.deleted', { name }), false);
+        else setStatus(i18n.t('filesUi.deleteFailed', { error: (result && result.error) || 'error' }), true);
+      }
+      loadList(state.cwd);
     }
 
     /* 单选 / 多选后按 Cmd/Ctrl+C：把选中行按表格列导出为 CSV 写入剪贴板。 */
@@ -1455,11 +1523,7 @@
     });
     refreshBtn.addEventListener('click', () => {
       // 刷新即清掉「已上传 / 已下载」等状态信息（需求：出现刷新就隐藏）。
-      setStatus('');
-      if (!state.connected) return;
-      state.children.delete(state.cwd);
-      ensureChildren(state.cwd).then(() => renderTree());
-      loadList(state.cwd);
+      refreshCurrent();
     });
     pathInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
@@ -1511,6 +1575,9 @@
 
     /* 右键菜单：文件行右键 → 下载（不再有行内下载按钮）。 */
     let contextMenu = null;
+    // 最近一次右键菜单的位置：二次确认菜单沿用它。
+    let contextMenuX = 0;
+    let contextMenuY = 0;
     function closeContextMenu() {
       if (!contextMenu) return;
       contextMenu.remove();
@@ -1518,8 +1585,14 @@
     }
     function openContextMenu(x, y, items) {
       closeContextMenu();
+      contextMenuX = Number(x) || 0;
+      contextMenuY = Number(y) || 0;
       const menu = el('div', { class: 'fm-menu' });
       for (const item of items) {
+        if (item.header) {
+          menu.appendChild(el('div', { class: 'fm-menu-title' }, item.label));
+          continue;
+        }
         const btn = el('button', { class: 'fm-menu-item', type: 'button' });
         const icon = el('span', { class: 'term-menu-icon' });
         if (item.icon && Icons[item.icon]) icon.innerHTML = Icons[item.icon](13);
@@ -1540,6 +1613,32 @@
       const rect = menu.getBoundingClientRect();
       menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - rect.width - 4))}px`;
       menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - rect.height - 4))}px`;
+      contextMenu = menu;
+    }
+
+    /* 二次确认菜单（破坏性操作，如「删除」）：标题 + 确认 / 取消两项，
+       位置沿用触发它的右键菜单位置。 */
+    function openConfirmMenu(options) {
+      const opts = options || {};
+      closeContextMenu();
+      const menu = el('div', { class: 'fm-menu fm-confirm-menu' });
+      menu.appendChild(el('div', { class: 'fm-menu-title' }, opts.message || ''));
+      const ok = el('button', { class: 'fm-menu-item fm-menu-item-danger', type: 'button' });
+      ok.appendChild(el('span', { class: 'term-menu-icon' }));
+      ok.appendChild(el('span', { class: 'term-menu-label' }, opts.confirmLabel || ''));
+      ok.addEventListener('click', () => {
+        closeContextMenu();
+        if (typeof opts.run === 'function') opts.run();
+      });
+      const cancel = el('button', { class: 'fm-menu-item', type: 'button' });
+      cancel.appendChild(el('span', { class: 'term-menu-icon' }));
+      cancel.appendChild(el('span', { class: 'term-menu-label' }, opts.cancelLabel || ''));
+      cancel.addEventListener('click', () => closeContextMenu());
+      menu.append(ok, cancel);
+      document.body.appendChild(menu);
+      const rect = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(4, Math.min(contextMenuX, window.innerWidth - rect.width - 4))}px`;
+      menu.style.top = `${Math.max(4, Math.min(contextMenuY, window.innerHeight - rect.height - 4))}px`;
       contextMenu = menu;
     }
     const onDocDown = (event) => {
@@ -1687,7 +1786,9 @@
       pathInput.placeholder = i18n.t('filesUi.pathPlaceholder');
       refreshBtn.setAttribute('data-tip', i18n.t('filesUi.refresh'));
       homeBtn.setAttribute('data-tip', i18n.t('filesUi.home'));
+      uploadBtn.setAttribute('data-tip', i18n.t('filesUi.upload'));
       if (popBtn) popBtn.setAttribute('data-tip', i18n.t('filesUi.popOut'));
+      if (closeBtn) closeBtn.setAttribute('data-tip', i18n.t('filesUi.close'));
     }
 
     const offSettings = window.ships.onSettingsChanged

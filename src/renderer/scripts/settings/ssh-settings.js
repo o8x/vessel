@@ -141,6 +141,32 @@
       state.detected = state.detectedMap[host.alias] || null;
       state.passwordDraft = '';
       state.passwordClear = false;
+      // 取回已保存的密码并展示出来（本地加密存储，主进程解密后回传）。
+      loadSavedPassword(host.alias);
+    }
+
+    /* 取回该主机已保存的密码：填进密码框并默认以**明文**展示（可点眼睛切回密文）。 */
+    async function loadSavedPassword(alias) {
+      const target = String(alias || '').trim();
+      if (!target) return;
+      let password = '';
+      try {
+        const result = await window.ships.sshConfig.getPassword(target);
+        password = result && result.ok ? String(result.password || '') : '';
+      } catch (err) {
+        password = '';
+      }
+      // 表单可能已切到别的主机 / 已关闭：丢弃过期结果。
+      if (!state.editing || state.editing.originalAlias !== target) return;
+      // 用户已点「清除密码」：不再回填。
+      if (state.passwordClear) return;
+      state.passwordDraft = password;
+      // 就地回填（不重绘整个表单）：避免覆盖用户已填的其它字段。
+      const control = state.passwordControl;
+      if (control && control.input) {
+        control.input.value = password;
+        if (password && typeof control.setShown === 'function') control.setShown(true);
+      }
     }
 
     function maybeOpenPendingEdit() {
@@ -410,12 +436,7 @@
       const editBtn = el('button', { class: 'icon-btn h-7 w-7', type: 'button', 'data-tip': i18n.t('sshSettings.edit') });
       editBtn.innerHTML = Icons.edit(15);
       editBtn.addEventListener('click', () => {
-        state.editing = Object.assign({ originalAlias: host.alias }, host);
-        state.error = '';
-        state.detectError = '';
-        state.detected = state.detectedMap[host.alias] || null;
-        state.passwordDraft = '';
-        state.passwordClear = false;
+        openHostEditor(host);
         render();
       });
       const delBtn = el('button', { class: 'icon-btn h-7 w-7', type: 'button', 'data-tip': i18n.t('sshSettings.delete') });
@@ -568,9 +589,11 @@
       if (ctx && ctx.info && ctx.info.platform === 'darwin') {
         const hasPw = Boolean(editing.hasPassword);
         let clearPassword = Boolean(state.passwordClear && hasPw);
+        // 已保存的密码直接展示出来（默认明文；眼睛按钮在明文 / 密文之间切换）。
+        const shown = hasPw && Boolean(state.passwordDraft);
         const pwInput = el('input', {
           class: 'field font-mono',
-          type: 'password',
+          type: shown ? 'text' : 'password',
           spellcheck: 'false',
           autocomplete: 'new-password',
           placeholder: hasPw ? i18n.t('sshSettings.passwordSaved') : i18n.t('sshSettings.passwordPlaceholder'),
@@ -580,21 +603,24 @@
         pwInput.addEventListener('input', () => {
           state.passwordDraft = pwInput.value;
         });
-        // 查看 / 隐藏密码：在明文与密文之间切换。
-        const viewBtn = el('button', {
-          class: 'icon-btn h-8 w-8 shrink-0',
-          type: 'button',
-          'data-tip': i18n.t('sshSettings.showPassword'),
-        });
-        viewBtn.innerHTML = Icons.eye(15);
-        viewBtn.addEventListener('click', () => {
-          const show = pwInput.type === 'password';
+        // 查看 / 隐藏密码：在明文与密文之间切换（图标与提示同步更新）。
+        const setShown = (next) => {
+          const show = Boolean(next);
           pwInput.type = show ? 'text' : 'password';
           viewBtn.innerHTML = show ? Icons.eyeOff(15) : Icons.eye(15);
           viewBtn.setAttribute(
             'data-tip',
             i18n.t(show ? 'sshSettings.hidePassword' : 'sshSettings.showPassword')
           );
+        };
+        const viewBtn = el('button', {
+          class: 'icon-btn h-8 w-8 shrink-0',
+          type: 'button',
+          'data-tip': i18n.t(shown ? 'sshSettings.hidePassword' : 'sshSettings.showPassword'),
+        });
+        viewBtn.innerHTML = shown ? Icons.eyeOff(15) : Icons.eye(15);
+        viewBtn.addEventListener('click', () => {
+          setShown(pwInput.type === 'password');
         });
         const clearBtn = el('button', {
           class: 'icon-btn h-8 w-8 shrink-0',
@@ -604,10 +630,20 @@
         clearBtn.innerHTML = Icons.trash(15);
         if (!hasPw) clearBtn.classList.add('hidden');
         clearBtn.style.color = clearPassword ? 'var(--color-danger)' : '';
+        // 「清除」= 清空密码框：留空保存即删除已存密码；取消清除则恢复原值。
+        let valueBeforeClear = state.passwordDraft || '';
         clearBtn.addEventListener('click', () => {
           clearPassword = !clearPassword;
           state.passwordClear = clearPassword;
           clearBtn.style.color = clearPassword ? 'var(--color-danger)' : '';
+          if (clearPassword) {
+            valueBeforeClear = pwInput.value;
+            pwInput.value = '';
+            state.passwordDraft = '';
+          } else {
+            pwInput.value = valueBeforeClear;
+            state.passwordDraft = valueBeforeClear;
+          }
         });
         const pwRow = el('div', { class: 'flex items-center gap-2' });
         pwRow.append(pwInput, viewBtn, clearBtn);
@@ -616,6 +652,8 @@
           input: pwInput,
           isClear: () => clearPassword,
           hadPassword: hasPw,
+          // 明文 / 密文切换（取回已存密码后就地展示时也用它）。
+          setShown,
         };
       }
 

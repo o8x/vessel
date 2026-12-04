@@ -563,7 +563,183 @@ function uploadAs(id, localPath, remoteDir, remoteName, onProgress) {
 }
 
 function upload(id, localPath, remoteDir, onProgress) {
+  const from = String(localPath || '');
+  // 本地是目录 → 递归上传（远端逐层建目录）；否则按单个文件上传。
+  if (from && isLocalDirectory(from)) {
+    return uploadTree(id, from, remoteDir, path.basename(from), onProgress);
+  }
   return uploadAs(id, localPath, remoteDir, path.basename(String(localPath || '')), onProgress);
+}
+
+/* 本地路径是不是目录（不可读 / 不存在时按文件处理）。 */
+function isLocalDirectory(localPath) {
+  try {
+    return fs.statSync(String(localPath || '')).isDirectory();
+  } catch (err) {
+    return false;
+  }
+}
+
+/* 本地目录的文件数与总字节（上传目录时用于进度总量）。 */
+function measureLocal(localPath) {
+  let files = 0;
+  let bytes = 0;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(String(localPath || ''), { withFileTypes: true });
+  } catch (err) {
+    return { files: 0, bytes: 0 };
+  }
+  for (const entry of entries) {
+    const child = path.join(String(localPath || ''), entry.name);
+    if (entry.isDirectory()) {
+      const sub = measureLocal(child);
+      files += sub.files;
+      bytes += sub.bytes;
+    } else if (entry.isFile()) {
+      files += 1;
+      try {
+        bytes += fs.statSync(child).size;
+      } catch (err) {
+        /* ignore unreadable files */
+      }
+    }
+  }
+  return { files, bytes };
+}
+
+/* 上传本地**目录**（递归）：远端逐层建目录，文件逐个 fastPut。
+   进度按整个目录累计（transferred / total 为目录内所有文件的总字节）。
+   返回 { ok, name, path, bytes }。 */
+function uploadTree(id, localPath, remoteDir, remoteName, onProgress) {
+  const entry = get(id);
+  if (!entry) return Promise.resolve({ ok: false, error: 'not-connected' });
+  const source = String(localPath || '');
+  if (!source) return Promise.resolve({ ok: false, error: 'no-file' });
+  const name = String(remoteName || path.basename(source));
+  const dir = normalizeRemote(entry.home, remoteDir);
+  const target = dir === '/' ? `/${name}` : `${dir.replace(/\/$/, '')}/${name}`;
+  const total = measureLocal(source).bytes;
+  const stats = { transferred: 0 };
+  const report = typeof onProgress === 'function' ? onProgress : null;
+
+  function walk(current, remoteCurrent) {
+    let children = [];
+    try {
+      children = fs.readdirSync(current, { withFileTypes: true });
+    } catch (err) {
+      return Promise.resolve({ ok: false, error: err.message });
+    }
+    return children.reduce(
+      (promise, child) =>
+        promise.then((prev) => {
+          if (!prev || !prev.ok) return prev;
+          const childPath = path.join(current, child.name);
+          const childRemote = `${remoteCurrent.replace(/\/$/, '')}/${child.name}`;
+          if (child.isDirectory()) {
+            return mkdir(id, childRemote).then((made) => {
+              if (!made || !made.ok) return { ok: false, error: (made && made.error) || 'mkdir-failed' };
+              return walk(childPath, childRemote);
+            });
+          }
+          if (!child.isFile()) return { ok: true };
+          let size = 0;
+          try {
+            size = fs.statSync(childPath).size;
+          } catch (err) {
+            size = 0;
+          }
+          const base = stats.transferred;
+          return uploadAs(id, childPath, remoteCurrent, child.name, (progress) => {
+            const current2 = Math.min(Number(progress.transferred) || 0, size);
+            if (report) {
+              report({ direction: 'upload', name: child.name, transferred: base + current2, total });
+            }
+          }).then((uploaded) => {
+            if (!uploaded || !uploaded.ok) {
+              return { ok: false, error: (uploaded && uploaded.error) || 'upload-failed', name: child.name };
+            }
+            stats.transferred = base + size;
+            return { ok: true };
+          });
+        }),
+      Promise.resolve({ ok: true })
+    );
+  }
+
+  return mkdir(id, target)
+    .then((made) => {
+      if (!made || !made.ok) return { ok: false, error: (made && made.error) || 'mkdir-failed' };
+      return walk(source, target);
+    })
+    .then((result) => {
+      if (!result || !result.ok) return result;
+      logger.file(`[sftp] uploaded tree ${source} -> ${target} (${stats.transferred} bytes)`);
+      return { ok: true, name, path: target, bytes: stats.transferred };
+    });
+}
+
+/* 删除远端文件 / 目录（目录递归删除子项后再 rmdir）。
+   返回 { ok, path }；失败时带 error / code。 */
+function remove(id, remotePath) {
+  const entry = get(id);
+  if (!entry) return Promise.resolve({ ok: false, error: 'not-connected' });
+  const target = String(remotePath || '');
+  if (!target || target === '/') return Promise.resolve({ ok: false, error: 'bad-path' });
+  const sftp = entry.sftp;
+
+  return new Promise((resolve) => {
+    sftp.stat(target, (statErr, attrs) => {
+      if (statErr) {
+        resolve({ ok: false, error: statErr.message, code: 'stat' });
+        return;
+      }
+      const isDir = typeof attrs.isDirectory === 'function' && attrs.isDirectory();
+      if (!isDir) {
+        sftp.unlink(target, (unlinkErr) => {
+          if (unlinkErr) {
+            resolve({ ok: false, error: unlinkErr.message, code: 'unlink' });
+            return;
+          }
+          logger.file(`[sftp] removed ${target}`);
+          resolve({ ok: true, path: target });
+        });
+        return;
+      }
+      sftp.readdir(target, (readErr, items) => {
+        if (readErr) {
+          resolve({ ok: false, error: readErr.message, code: 'readdir' });
+          return;
+        }
+        const children = (items || []).map((item) => item.filename);
+        children
+          .reduce(
+            (promise, child) =>
+              promise.then((prev) => {
+                if (!prev || !prev.ok) return prev;
+                return remove(id, `${target.replace(/\/$/, '')}/${child}`).then((res) =>
+                  res && res.ok ? { ok: true } : res
+                );
+              }),
+            Promise.resolve({ ok: true })
+          )
+          .then((result) => {
+            if (!result || !result.ok) {
+              resolve(result);
+              return;
+            }
+            sftp.rmdir(target, (rmdirErr) => {
+              if (rmdirErr) {
+                resolve({ ok: false, error: rmdirErr.message, code: 'rmdir' });
+                return;
+              }
+              logger.file(`[sftp] removed dir ${target}`);
+              resolve({ ok: true, path: target });
+            });
+          });
+      });
+    });
+  });
 }
 
 
@@ -688,6 +864,8 @@ module.exports = {
   uniqueLocalPath,
   upload,
   uploadAs,
+  uploadTree,
+  remove,
   transferCommand,
   saveLocalText,
   reference,

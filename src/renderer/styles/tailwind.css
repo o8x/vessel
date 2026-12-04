@@ -1973,6 +1973,20 @@ body.file-window .fm-tree-row {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 二次确认菜单（破坏性操作，如文件管理右键「删除」）：标题在上（可换行），
+   下方为「删除 / 取消」两项；确认项用危险色。 */
+.fm-confirm-menu {
+  min-width: calc(180 * var(--fm-unit, 1px));
+  max-width: calc(280 * var(--fm-unit, 1px));
+}
+.fm-confirm-menu .fm-menu-title {
+  max-width: calc(260 * var(--fm-unit, 1px));
+  line-height: 1.45;
+  white-space: normal;
+}
+.fm-menu-item-danger {
+  color: var(--color-danger);
+}
 /* 终端内容区右键菜单：复用 .fm-menu 的外观，追加右侧子菜单（SSH 主机）。 */
 .term-menu {
   min-width: calc(180 * var(--fm-unit, 1px));

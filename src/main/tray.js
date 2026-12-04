@@ -47,9 +47,11 @@ function label(zh, en) {
   return locale.toLowerCase().startsWith('en') ? en : zh;
 }
 
-/* 「连接到服务器」二级菜单：按 ~/.ssh/config 的分组组织主机。 */
+/* 「连接到服务器」二级菜单：按 ~/.ssh/config 的分组组织主机。
+   **「上次使用」分组排在最前**（最近连接过的主机；config 里同名的分组紧随其后）。 */
 function buildSshSubmenu() {
   const configService = require('./services/ssh-config-service');
+  const sshRecent = require('./services/ssh-recent-service');
   const hosts = configService.list();
   if (!hosts.length) {
     return [{ label: label('暂无主机', 'No hosts'), enabled: false }];
@@ -79,9 +81,30 @@ function buildSshSubmenu() {
   for (const [group, list] of groups) {
     if (!seen.has(group)) ordered.push([group, list]);
   }
+  // config 里名为「上次使用」的分组提到最前。
+  const isRecentName = (name) => {
+    const value = String(name || '').trim().toLowerCase();
+    return value === '上次使用' || value === 'last used';
+  };
+  const hoisted = ordered.filter(([group]) => isRecentName(group));
+  const others = ordered.filter(([group]) => !isRecentName(group));
 
   const items = [];
-  for (const [group, list] of ordered) {
+  // 虚拟「上次使用」分组：最近连接过的主机（越新越靠前）。
+  const recentHosts = sshRecent
+    .list()
+    .map((alias) => hosts.find((host) => host.alias === alias))
+    .filter(Boolean);
+  if (recentHosts.length) {
+    items.push({
+      label: label('上次使用', 'Last used'),
+      submenu: recentHosts.map((host) => ({
+        label: configService.hostLabel(host),
+        click: () => connectHost(host),
+      })),
+    });
+  }
+  for (const [group, list] of hoisted.concat(others)) {
     items.push({
       label: group,
       submenu: list.map((host) => ({
@@ -113,7 +136,6 @@ function buildTotpToolItem(item) {
     const code = codes[account.id];
     if (!code) return;
     clipboard.writeText(String(code));
-    logger.file(`[tray] 2FA code copied (id=${account.id})`);
   };
   if (accounts.length === 1) {
     return { label: item.label, click: () => copyCode(accounts[0]) };
@@ -141,6 +163,7 @@ async function connectHost(host) {
   const sshService = require('./services/ssh-service');
   const credentials = require('./services/ssh-credentials-service');
   const proxyService = require('./services/proxy-service');
+  const sshRecent = require('./services/ssh-recent-service');
   const { runInNewTerminal } = require('./ipc/terminal-ipc');
   const { requestLocalNetworkAccess } = require('./services/local-network-service');
   try {
@@ -148,7 +171,8 @@ async function connectHost(host) {
     const socksProxy = await proxyService.resolveSocks(host.hostName, Number(host.port) || 22);
     const command = sshService.buildCommand(host, { socksProxy });
     const secret = credentials.has(host.alias) ? credentials.get(host.alias) : '';
-    logger.file(`[tray] ssh connect(alias=${host.alias}) -> new terminal: ${command}`);
+    // 记入「上次使用」（SSH 列表 / 右键列表据此把该分组排在最前）。
+    sshRecent.add(host.alias);
     const started = runInNewTerminal(command, secret, host.alias);
     if (!started) logger.warn(`[tray] ssh connect(alias=${host.alias}) failed: terminal unavailable`);
     return Boolean(started);

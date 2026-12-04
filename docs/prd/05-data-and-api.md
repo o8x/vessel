@@ -25,6 +25,7 @@
 | `file-window-layout.json` | 同上目录 | 同 `file-layout.json` 结构（**独立文件窗口**自己的布局记录，与内嵌面板**分开保存**） | 持久；独立窗口拖动分隔线 / 列宽时写入 |
 | `nutrient-records.json` | 同上目录 | `{ products: { [name]: { name, energy, protein, fat, carbohydrate, sodium, total, savedAt } }, tdee: { sex, age, height, weight, activity, bmr, tdee, savedAt } 或 null }`（商品名去重、同名覆盖；TDEE 保存输入与计算结果） | 持久；营养成分工具保存商品 / TDEE 变化时写入 |
 | `cd-history.json` | 同上目录 | `{ [“用户名@主机”]: string[] }`（文件面板每个 ssh 目标最近 cd 到的远端目录，去重、越新越靠前、最多 `CD_HISTORY_MAX` = 10 条） | 持久；仅记录通过 cd 到达的目录（终端跟随 / `cd 到此目录` 按钮 / 点历史条目），手动浏览不记录；「清理数据」可删除 |
+| `ssh-recent.json` | 同上目录 | `{ entries: string[] }`（SSH「上次使用」：最近连接过的主机别名，去重、越新越靠前、最多 `SSH_RECENT_MAX` = 5 条，来自 `package.json` 的 `vessel.sshRecentMax`） | 持久；每次连接主机（`ssh:connect` / `ssh:quick-connect`）时写入，主机从 config 删除时移除对应条目；「清理数据」可删除 |
 | `editor-backups/*.json` | `<数据目录>/editor-backups/` | 内置编辑器的本地恢复副本：每个文件（本地路径，或「远端目标 + 路径」的哈希）一个 JSON 数组，元素为 `{ id, time, size, name, content }`，按时间倒序、最多保留 **5** 份（`file-editor:backup` 写入，正常保存后清空） | 持久；仅在有未保存修改时每 30s 写入一份（内容未变化则跳过）；文件权限 0600；用于意外退出后按时间恢复 |
 | 剪贴板历史 | 内存（不落盘） | 最近 5 条 `{ id, type, text?, thumb?, width?, height?, truncated?, at }` | 随进程退出丢失 |
 | `~/.ssh/config` | 用户主目录 | 标准 OpenSSH 配置；**分组用一行注释 `# group: <名称>` 标记**（紧随其后的 Host 属于该分组，直到下一个标记；未标记的属「未分组」；ssh 忽略注释，不影响连接） | 由设置内 SSH 管理读写；未加密（非机密） |
@@ -51,7 +52,7 @@
 | `cli:install` | — | `{ ok, ...status }` 或 `{ ok:false, error }` | 安装 CLI：把 `assets/cli/vessel.sh` / `_vessel` 复制到 `<数据目录>/bin/`（0755 / 0644），并在 `~/.zshrc` 写入 / 原地更新带起止标记的 PATH 块（可重复安装，不产生重复块），仅 macOS |
 | `app:open-log` | — | `{ ok, error? }` | 打开**日志文件夹**（macOS：`~/Library/Logs/Vessel`；不存在则创建；**只打开文件夹，不打开日志文件**） |
 | `app:open-console` | — | `{ ok, error? }` | 打开 macOS 系统「控制台」App（`/System/Applications/Utilities/Console.app`，缺失时退回 `/Applications/Utilities/Console.app`）；非 macOS 返回 `{ ok: false, error: 'unsupported' }`；由设置 → 日志的「打开控制台 App」按钮调用 |
-| `app:clear-data` | — | `{ ok }` | 一键清理**非业务数据**：删除 `main-window.json`、`terminal-window.json`、`file-window.json`、`game-window.json`、`file-layout.json`、`file-window-layout.json`、`cd-history.json`（窗口位置 / 尺寸、列宽 / 面板高度、cd 历史）；**不动** `settings.json`、日志、`~/.ssh/config` 与游戏 ROM / 存档；由设置 → 应用 的「清理数据」（二次确认后）调用 |
+| `app:clear-data` | — | `{ ok }` | 一键清理**非业务数据**：删除 `main-window.json`、`terminal-window.json`、`file-window.json`、`game-window.json`、`file-layout.json`、`file-window-layout.json`、`cd-history.json`、`ssh-recent.json`（窗口位置 / 尺寸、列宽 / 面板高度、cd 历史、SSH「上次使用」记录）；**不动** `settings.json`、日志、`~/.ssh/config` 与游戏 ROM / 存档；由设置 → 应用 的「清理数据」（二次确认后）调用 |
 | `app:open-external` | `url` | `{ ok, error? }` | 仅允许 `http(s)` |
 | `app:open-path` | `target` | `{ ok, error? }` | 终端路径链接：展开 `~`、校验绝对路径且存在，然后 `shell.showItemInFolder` 在 Finder 中定位（不执行文件 / 不启动 .app） |
 | `app:copy-image` | PNG data URL | `{ ok, error? }` | 把 PNG 图片写入系统剪贴板（Electron 44：`new ClipboardItem({ 'image/png': Blob })` + `await clipboard.write([…])`）；仅接受 `data:image/png;base64,` 前缀；编码转换工具的二维码「复制」用 |
@@ -65,9 +66,9 @@
 | `update:choice` | `{ id, index }` | `{ ok }` | 应用内提示框：渲染层回传用户点击的按钮下标（`id` 由主进程下发）；`id` 过期 / 不匹配返回 `{ ok:false }`，只接受来自更新窗口的请求 |
 | `settings:get` | — | `settings` | |
 | `settings:set` | `patch` | 合并后的 `settings` | 副作用：写盘 + 广播 + 可能修改登录项 |
-| `ssh:list` | — | `{ hosts, detected }` | 读 `~/.ssh/config`；每个 host 含 `group`（分组名，未分组为 `''`）与 `hasPassword`（是否已存密码，见 §5.1）字段；显示名按 `用户名@地址` 归一化（`ssh-config-service.hostLabel()`） |
+| `ssh:list` | — | `{ hosts, detected, recent }` | 读 `~/.ssh/config`；每个 host 含 `group`（分组名，未分组为 `''`）与 `hasPassword`（是否已存密码，见 §5.1）字段；显示名按 `用户名@地址` 归一化（`ssh-config-service.hostLabel()`）；`recent` = 「上次使用」的主机别名数组（越新越靠前，写 `ssh-recent.json`），渲染层据此把「上次使用」分组排在列表最前 |
 | `ssh:edit` | `{ alias }` | `{ ok, error? }` | 主面板 SSH 条目的编辑图标：隐藏主面板、打开设置窗口的 SSH 分区，并让该主机直接进入编辑表单（设置窗口未打开时等渲染层挂载后再发 `settings:edit-ssh`）；别名缺失返回错误 |
-| `ssh:connect` | `{ alias, inTerminal? }` | `{ ok, command?, error? }` | 按 alias 查表并拼 `ssh …`：`inTerminal: true`（终端内发起，如右键「连接到服务器」；头部下拉已隐藏但仍兼容）**强制注入当前悬浮终端窗口**、不受 `sshBuiltinTerminal` 影响；省略时按 `settings.sshBuiltinTerminal` 决定走悬浮终端或 iTerm |
+| `ssh:connect` | `{ alias, inTerminal? }` | `{ ok, command?, error? }` | 按 alias 查表并拼 `ssh …`：`inTerminal: true`（终端内发起，如右键「连接到服务器」；头部下拉已隐藏但仍兼容）**强制注入当前悬浮终端窗口**、不受 `sshBuiltinTerminal` 影响；省略时按 `settings.sshBuiltinTerminal` 决定走悬浮终端或 iTerm。**副作用**：连接时把该别名记入「上次使用」（`ssh-recent.json`），各 SSH 列表据此把「上次使用」分组排在最前 |
 | `ssh:quick-connect` | `{ hostName, user?, port?, password?, inCurrentTerminal? }` | `{ ok, command?, alias?, hosts?, reused?, error? }` | SSH 管理 / 终端右键「快速连接」：`hostName` **必填**（缺省返回 `{ ok:false, error:'hostName required' }`），`port` 默认 `22`。有 `password` 则加密保存，否则清除该别名旧密码并使用 `~/.ssh/id_ed25519`。**`用户名@地址` 已存在时不再新建条目**（复用已有主机，只在有密码时更新凭据，返回 `reused: true`）；否则**无论连接成败**都写入 `~/.ssh/config` 的「快速连接」分组并置于最前，随后广播 `ssh-config:changed` 并触发探测。连接目标：省略 / `inCurrentTerminal: false` → **始终新开一扇终端**再注入（`runInNewTerminal`）；`inCurrentTerminal: true`（终端右键菜单）→ 在**发起请求的那个终端窗口**注入（`runInTerminal` 指定窗口，不新开）。成功返回 `command` / `alias` |
 | `ssh:open-in-terminal` | `{ path, alias?, target?, host?, username?, port?, identityFile?, password? }` | `{ ok, command?, error? }` | 独立文件窗口目录右键「在终端打开」：按 `alias` 命中 `~/.ssh/config`（否则用手动字段构造主机），**新开一扇终端**执行 `ssh -t 'cd <path> && exec $SHELL -l'`，让远端 shell 直接进入该目录；有显式密码 / 该别名已保存密码时交给终端在密码提示处自动输入（同 §3.4-4），否则用密钥 |
 | `ssh:open-iterm` | `{ alias, path? }` | `{ ok, command?, error? }` | 终端内联命令 `\v iterm`：按 `alias` 查表拼 `ssh …`（带 `path` 时追加 `-t 'cd <path> && exec $SHELL -l'`），在 iTerm 中打开并**销毁发起请求的终端窗口**；成功后返回实际执行的 `command` |
@@ -90,7 +91,8 @@
 | `sftp:open` | `{ id, path }` | `{ ok, path?, name?, error? }` | 右键「从 Finder 打开」（Windows 文案为「在资源管理器中显示」）：先下载（同 `sftp:download`，含进度回传），成功后由主进程 `shell.showItemInFolder` 在系统文件管理器中定位该文件；只接受来自终端窗口或独立文件窗口的请求 |
 | `sftp:open-vscode` | `{ id, path }` | `{ ok, path?, name?, error? }` | 右键「从 VS Code 打开」：先下载（同 `sftp:download`，含进度回传），成功后由主进程用 **Visual Studio Code** 打开该文件（优先 `code` CLI，否则 `open -b com.microsoft.VSCode`）；打开失败返回 `{ ok: false, error }`；只接受来自终端窗口或独立文件窗口的请求 |
 | `sftp:open-wireshark` | `{ id, path }` | `{ ok, path?, name?, error? }` | 右键「从 Wireshark 打开」（选中项全部为 `.pcap` / `.pcapng` 时菜单可见，体积 > 4GB 时置灰不可点）：先下载（同 `sftp:download`，含进度回传），成功后由主进程用 **Wireshark** 打开该文件（优先 `wireshark` CLI，否则 `open -b org.wireshark.Wireshark`）；打开失败返回 `{ ok: false, error }`；只接受来自终端窗口或独立文件窗口的请求 |
-| `sftp:upload` | `{ id, localPath, remoteDir }` | `{ ok, name?, path?, error? }` | 把本地文件上传到远端目录（`remoteDir` 省略 / `~` 取家目录），同名覆盖；过程中经 `sftp:progress` 回传进度 |
+| `sftp:upload` | `{ id, localPath, remoteDir }` | `{ ok, name?, path?, bytes?, error? }` | 把本地文件**或目录**上传到远端目录（`remoteDir` 省略 / `~` 取家目录），同名覆盖；**本地是目录时递归上传**（远端逐层建目录、文件逐个上传，进度按整个目录累计，`bytes` = 已传字节）；过程中经 `sftp:progress` 回传进度 |
+| `sftp:remove` | `{ id, path }` | `{ ok, path?, error?, code? }` | 右键「删除」：删除远端文件（**目录则先递归删除其内容再 rmdir**）；路径不存在返回 `{ ok: false, error, code:'stat' }`；只接受来自终端窗口或独立文件窗口的请求 |
 | `sftp:close` | `{ id }` | `{ ok }` | 关闭指定 SFTP 会话（切换 ssh / 窗口销毁时调用） |
 | `sftp:transfer-command` | `{ id, paths, recursive? }` | `{ ok, command?, error? }` | 生成把远端文件 / 目录传回本地下载目录的 `scp` 命令（`paths` 为数组，支持多选 → 多个源；目录加 `-r`，端口 22 / 默认私钥省略，远端路径加引号），**并写入系统剪贴板**；界面已移除「复制传输命令」菜单，通道仅为向后兼容保留；只接受终端窗口 / 独立文件窗口的请求 |
 | `sftp:copy-path` | `{ paths }` | `{ ok, paths?, error? }` | 右键「复制路径」：把选中的远端绝对路径写入系统剪贴板（`paths` 为数组，多条按换行）；空数组返回 `{ ok: false }`；只接受终端窗口 / 独立文件窗口的请求 |
@@ -156,6 +158,7 @@
 | `ssh-config:rename-group` | `{ from, to }` | 更新后的 `hosts` | 把 config 中所有匹配 `from` 的 `# group:` 注释改成 `to`（不区分大小写）；空值 / 同名视为无操作；由设置 · SSH 的分组重命名图标调用 |
 | `ssh-password:save` | `{ alias, password }` | `{ ok, error? }` | 把登录密码 **AES-256-GCM 加密**写入 `ssh-credentials.json`（密钥见 §5.1）；由设置 · SSH 的「保存」调用 |
 | `ssh-password:remove` | `{ alias }` | `{ ok }` | 删除该别名的加密密码；由设置 · SSH 的「清除密码」调用 |
+| `ssh-password:get` | `{ alias }` | `{ ok, password }` | 读取该别名已保存的密码（主进程解密后回传**明文**，供设置页展示）；该别名没有密码时 `password` 为空串；**只接受来自设置窗口的请求**（其它窗口返回 `{ ok: false, error: 'forbidden' }`） |
 | `backup:export` | — | `{ ok, path?, canceled?, error? }` | 保存对话框导出**全部配置**（设置 + SSH 主机；SSH 密码为**明文**）为 JSON；由设置 · 导入 / 导出调用 |
 | `backup:import` | — | `{ ok, settings, added, skipped, passwords?, canceled?, error? }` | 打开对话框选 JSON 并导入：**设置覆盖**当前值、**SSH 主机只新增**（别名已存在则跳过），随新增主机保存其密码；由设置 · 导入 / 导出调用 |
 | `ssh-config:export` | — | `{ ok, path?, canceled?, error? }` | 经保存对话框导出 `~/.ssh/config` 副本 |
@@ -179,7 +182,7 @@
 | `totp:codes` | — | `{ [id]: code }` | 返回全部账号**当前时间片**的 TOTP 验证码（主进程用 node `crypto` 计算，密钥不外传）；渲染层每 250ms 刷新倒计时、时间片切换时调用 |
 | `dialog:open-file` | — | `{ path, name, size }` 或 `null` | 打开系统文件选择对话框 |
 | `dialog:open-dir` | `{ defaultPath? }` | `{ path }` 或 `null` | 打开系统目录选择对话框（设置 → 数据 → 文件下载目录） |
-| `dialog:open-files` | — | `{ paths: string[] }` | 多选文件对话框（文件管理「上传」按钮），返回本地绝对路径列表 |
+| `dialog:open-files` | — | `{ paths: string[] }` | 多选对话框（文件管理「上传」按钮 / 右键「上传」），返回本地绝对路径列表；**macOS 可同时选文件与目录**（NSOpenPanel 的「可选文件」「可选目录」两个开关都打开）；Windows / Linux 的系统对话框无法同时选两者，Electron 在这两个平台上会退化为目录选择器 |
 | `log:write` | `text`（渲染→主 send） | — | 渲染层请求写日志：主进程用 `logger.info` 把文本同时输出到**控制台与当天日志文件**（终端窗口尺寸 / 字体 / 行高度量，见 §3.8-4） |
 
 **send（渲染 → 主，单向）**
@@ -304,5 +307,6 @@
 
   `_vessel` 只在已加载 `compinit`（存在 `compdef`）时注册补全，不影响未使用补全的 shell；补全候选来自 `vessel __complete`（`tool` = 工具 id、`ssh` = `用户名@地址`）。新开终端后生效。
 - 设置页的「安装 CLI」按钮仅在 macOS 显示（`app:info` 的 `platform === 'darwin'`）；已安装时按钮变为「重新安装」并显示安装路径。
+
 
 ---

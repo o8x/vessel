@@ -114,6 +114,7 @@ const api = {
     openVSCode: (id, path) => ipcRenderer.invoke(IPC.SFTP_OPEN_VSCODE, { id, path }),
     openWireshark: (id, path) => ipcRenderer.invoke(IPC.SFTP_OPEN_WIRESHARK, { id, path }),
     upload: (id, localPath, remoteDir) => ipcRenderer.invoke(IPC.SFTP_UPLOAD, { id, localPath, remoteDir }),
+    remove: (id, path) => ipcRenderer.invoke(IPC.SFTP_REMOVE, { id, path }),
     close: (id) => ipcRenderer.invoke(IPC.SFTP_CLOSE, { id }),
     transferCommand: (id, paths, recursive) => ipcRenderer.invoke(IPC.SFTP_TRANSFER_COMMAND, { id, paths, recursive }),
     copyPath: (paths) => ipcRenderer.invoke(IPC.SFTP_COPY_PATH, { paths }),

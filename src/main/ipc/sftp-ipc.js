@@ -90,6 +90,12 @@ function registerSftpIpc(ipcMain) {
     );
   });
 
+  // 右键「删除」：删除远端文件（目录则递归删除其内容），由渲染层刷新列表。
+  ipcMain.handle(IPC.SFTP_REMOVE, (event, payload) => {
+    if (!isAllowedSender(event)) return { ok: false, error: 'forbidden' };
+    return sftp.remove(payload && payload.id, payload && payload.path);
+  });
+
   // 生成 scp 传输命令并复制到系统剪贴板（文件 / 目录右键菜单，支持多选）。
   ipcMain.handle(IPC.SFTP_TRANSFER_COMMAND, (event, payload) => {
     if (!isAllowedSender(event)) return { ok: false };

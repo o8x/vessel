@@ -68,6 +68,7 @@ const api = {
     renameGroup: (payload) => ipcRenderer.invoke(IPC.SSH_CONFIG_RENAME_GROUP, payload),
     savePassword: (payload) => ipcRenderer.invoke(IPC.SSH_PASSWORD_SAVE, payload),
     removePassword: (alias) => ipcRenderer.invoke(IPC.SSH_PASSWORD_REMOVE, { alias }),
+    getPassword: (alias) => ipcRenderer.invoke(IPC.SSH_PASSWORD_GET, { alias }),
     export: () => ipcRenderer.invoke(IPC.SSH_CONFIG_EXPORT),
   },
 };

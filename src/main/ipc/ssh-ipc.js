@@ -6,6 +6,7 @@ const { Notification, dialog, BrowserWindow } = require('electron');
 const configService = require('../services/ssh-config-service');
 const sshService = require('../services/ssh-service');
 const credentials = require('../services/ssh-credentials-service');
+const sshRecent = require('../services/ssh-recent-service');
 const wm = require('../window-manager');
 const { broadcast, getMainWindow } = require('../window-manager');
 const { runInTerminal, runInNewTerminal } = require('./terminal-ipc');
@@ -50,6 +51,8 @@ function registerSshIpc(ipcMain) {
   ipcMain.handle(IPC.SSH_LIST, () => ({
     hosts: withPassword(configService.list()),
     detected: sshService.getDetected(),
+    // 「上次使用」：最近连接过的主机别名（越新越靠前），渲染层据此排在列表最前。
+    recent: sshRecent.list(),
   }));
 
   // Connect inside the always-on-top terminal window (it can float above full-screen
@@ -64,6 +67,8 @@ function registerSshIpc(ipcMain) {
     const command = sshService.buildCommand(host, { socksProxy });
     const settingsService = require('../services/settings-service');
     const inTerminal = Boolean(payload && payload.inTerminal);
+    // 记入「上次使用」（SSH 列表 / 右键列表据此把该分组排在最前）。
+    sshRecent.add(host.alias);
     if (!inTerminal && settingsService.get('sshBuiltinTerminal') === false) {
       // iTerm：不自动输入密码（在 iTerm 里手动输入）。
       logger.file(`[ssh] connect(alias=${host.alias}) -> iTerm: ${command}`);
@@ -186,8 +191,22 @@ function registerSshIpc(ipcMain) {
     credentials.save(payload && payload.alias, payload && payload.password)
   );
   ipcMain.handle(IPC.SSH_PASSWORD_REMOVE, (_event, payload) => credentials.remove(payload && payload.alias));
+  // 设置页展示已保存的密码：解密后回传明文（仅设置窗口可请求）。
+  ipcMain.handle(IPC.SSH_PASSWORD_GET, (event, payload) => {
+    const settingsWin = wm.getSettingsWindow();
+    if (!settingsWin || settingsWin.isDestroyed() || settingsWin.webContents.id !== event.sender.id) {
+      return { ok: false, error: 'forbidden' };
+    }
+    const alias = String((payload && payload.alias) || '').trim();
+    if (!alias || !credentials.has(alias)) return { ok: true, password: '' };
+    return { ok: true, password: credentials.get(alias) };
+  });
   ipcMain.handle(IPC.SSH_CONFIG_UPSERT, (_event, host) => notifyConfigChanged(configService.upsert(host)));
-  ipcMain.handle(IPC.SSH_CONFIG_REMOVE, (_event, alias) => notifyConfigChanged(configService.remove(alias)));
+  ipcMain.handle(IPC.SSH_CONFIG_REMOVE, (_event, alias) => {
+    // 主机被删除后，「上次使用」里的对应条目一并清掉。
+    sshRecent.remove(alias);
+    return notifyConfigChanged(configService.remove(alias));
+  });
   ipcMain.handle(IPC.SSH_CONFIG_RENAME_GROUP, (_event, payload) =>
     notifyConfigChanged(configService.renameGroup(payload && payload.from, payload && payload.to))
   );

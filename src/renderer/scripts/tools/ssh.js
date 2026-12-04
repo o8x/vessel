@@ -86,6 +86,8 @@
     const state = {
       hosts: [],
       detected: {},
+      // 「上次使用」：最近连接过的主机别名（越新越靠前），据此排在分组列表最前。
+      recent: [],
       disposers: [],
       statusTimer: null,
       // 折叠的分组（默认空 = 全部分组展开）。key 为分组名，未分组用 ''。
@@ -336,21 +338,15 @@
       return row;
     }
 
-    function namedGroups() {
-      const seen = new Set();
-      const groups = [];
-      for (const host of state.hosts) {
-        const group = host.group || '';
-        if (!group) continue;
-        const key = group.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        groups.push(group);
-      }
-      return groups;
+    /* 分组标题：虚拟「上次使用」分组用固定文案，未分组用「未分组」。 */
+    function groupLabel(key, name) {
+      if (!window.ShipsSshHosts) return name || i18n.t('ssh.ungrouped');
+      if (key === window.ShipsSshHosts.RECENT_KEY) return i18n.t('common.recentUsed');
+      if (!key) return i18n.t('ssh.ungrouped');
+      return name || key;
     }
 
-    function buildGroupSection(group, hosts) {
+    function buildGroupSection(group, hosts, label) {
       const collapsed = state.collapsed.has(group);
       const item = el('div', { class: collapsed ? 'accordion-item collapsed' : 'accordion-item' });
       const head = el('div', { class: 'accordion-header' });
@@ -358,7 +354,7 @@
       const chevron = el('span', { class: 'accordion-chevron inline-flex' });
       chevron.innerHTML = Icons.chevronDown(14);
       const name = el('span', { class: 'accordion-name truncate' });
-      name.textContent = group || i18n.t('ssh.ungrouped');
+      name.textContent = label || group || i18n.t('ssh.ungrouped');
       toggle.append(chevron, name, el('span', { class: 'accordion-count' }, String(hosts.length)));
       toggle.addEventListener('click', () => {
         if (state.collapsed.has(group)) state.collapsed.delete(group);
@@ -378,19 +374,26 @@
         list.appendChild(el('div', { class: 'py-10 text-center text-[12px] text-fg-muted' }, i18n.t('ssh.empty')));
         return;
       }
-      const named = namedGroups();
-      if (!named.length) {
+      // 分组顺序：**「上次使用」分组排在最前**（见 scripts/ssh-hosts.js）：
+      // 虚拟分组 = 最近连接过的主机；config 里名为「上次使用」的分组紧随其后。
+      const helper = window.ShipsSshHosts;
+      const sections = helper ? helper.sections(state.hosts, state.recent) : [];
+      // 分组脚本未加载时退回扁平列表。
+      if (!helper) {
         for (const host of state.hosts) list.appendChild(buildRow(host));
         return;
       }
+      // 没有任何命名分组时保持扁平列表（只有「未分组」一段）。
+      if (sections.length === 1 && !sections[0].key) {
+        for (const host of sections[0].hosts) list.appendChild(buildRow(host));
+        return;
+      }
       const accordion = el('div', { class: 'accordion' });
-      for (const group of named) {
+      for (const section of sections) {
         accordion.appendChild(
-          buildGroupSection(group, state.hosts.filter((host) => (host.group || '') === group))
+          buildGroupSection(section.key, section.hosts, groupLabel(section.key, section.label))
         );
       }
-      const ungrouped = state.hosts.filter((host) => !host.group);
-      if (ungrouped.length) accordion.appendChild(buildGroupSection('', ungrouped));
       list.appendChild(accordion);
     }
 
@@ -399,6 +402,7 @@
         const result = await window.ships.ssh.list();
         state.hosts = (result && result.hosts) || [];
         state.detected = (result && result.detected) || {};
+        state.recent = (result && result.recent) || [];
         render();
       } catch (err) {
         console.error(err);
@@ -409,7 +413,10 @@
       const result = await window.ships.ssh.connect({ alias: host.alias });
       if (!result || !result.ok) {
         showStatus(i18n.t('ssh.connectFailed', { error: (result && result.error) || 'error' }), true);
+        return;
       }
+      // 该主机已进入「上次使用」：刷新列表（该分组排到最前）。
+      load();
     }
 
     const onFocus = () => load();

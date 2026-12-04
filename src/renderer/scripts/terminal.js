@@ -191,6 +191,8 @@
   let sshPicker = null;
   // ~/.ssh/config 主机缓存（头部下拉与右键菜单共用，随 ssh-config:changed 刷新）。
   let sshHosts = [];
+  // 「上次使用」的主机别名（主进程记录，越新越靠前）：在列表里排成最前的一个分组。
+  let sshRecent = [];
   let sizeBadgeTimer = null;
   let metricsTimer = null;
   let lastMetricsKey = '';
@@ -1261,7 +1263,7 @@
     resizeTimer = setTimeout(fitIfNeeded, 150);
   }
 
-  /* 窗口尺寸变化时把「字体大小 / 行高 / 窗口大小」写到控制台与 vessel.log（节流 250ms）。 */
+    /* 窗口尺寸变化时把「字体大小 / 行高 / 窗口大小」写到控制台与 vessel.log（节流 250ms）。 */
   function logWindowMetrics() {
     if (!term || !host) return;
     const { width: cellWidth, height: cellHeight } = readCellSize();
@@ -1441,35 +1443,57 @@
     const result = await window.ships.ssh.connect({ alias, inTerminal: true });
     if (!result || !result.ok) {
       write(`\r\n${ANSI.error}${i18n.t('terminalWin.sshFailed', { error: (result && result.error) || 'error' })}${ANSI.reset}\r\n`);
-    } else if (sshPicker && typeof sshPicker.setValue === 'function') {
-      // 与头栏 SSH 下拉联动：从右键菜单连接成功后同步选中项。
-      sshPicker.setValue(alias);
+    } else {
+      if (sshPicker && typeof sshPicker.setValue === 'function') {
+        // 与头栏 SSH 下拉联动：从右键菜单连接成功后同步选中项。
+        sshPicker.setValue(alias);
+      }
+      // 该主机已进入「上次使用」：刷新列表顺序（该分组排到最前）。
+      refreshSshPicker();
     }
     if (term) term.focus();
   }
 
-  /* 把 ~/.ssh/config 主机按 group 排序：有分组的主机在前（按分组在配置中出现的顺序）、
-     未分组的主机排最后；存在多个分组时显示分组小标题。头部下拉与右键菜单共用。 */
+  /* 把 ~/.ssh/config 主机按 group 排序：**「上次使用」分组排在最前**（最近连接过的主机，
+     越新越靠前；config 里名为「上次使用」的分组同样提到最前），其余有分组的主机在前
+     （按分组在配置中出现的顺序）、未分组的主机排最后；存在多个分组时显示分组小标题。
+     头部下拉与右键菜单共用（分组规则见 scripts/ssh-hosts.js）。 */
   function groupSshHosts(hosts) {
     const grouped = [];
-    const byGroup = new Map();
     const ungrouped = [];
-    for (const host of hosts) {
-      const group = host.group || '';
-      if (!group) {
-        ungrouped.push(host);
-        continue;
+    const recent = [];
+    const helper = window.ShipsSshHosts;
+    if (helper) {
+      for (const section of helper.sections(hosts, sshRecent)) {
+        if (section.key === helper.RECENT_KEY) {
+          recent.push(...section.hosts);
+          continue;
+        }
+        if (!section.key) {
+          ungrouped.push(...section.hosts);
+          continue;
+        }
+        grouped.push({ name: section.label, hosts: section.hosts });
       }
-      const key = group.toLowerCase();
-      if (!byGroup.has(key)) {
-        const section = { name: group, hosts: [] };
-        byGroup.set(key, section);
-        grouped.push(section);
+    } else {
+      // 兜底（分组脚本未加载）：仅按 config 分组。
+      const byGroup = new Map();
+      for (const host of hosts) {
+        const group = host.group || '';
+        if (!group) {
+          ungrouped.push(host);
+          continue;
+        }
+        const key = group.toLowerCase();
+        if (!byGroup.has(key)) {
+          byGroup.set(key, { name: group, hosts: [] });
+          grouped.push(byGroup.get(key));
+        }
+        byGroup.get(key).hosts.push(host);
       }
-      byGroup.get(key).hosts.push(host);
     }
-    const sections = grouped.length + (ungrouped.length ? 1 : 0);
-    return { grouped, ungrouped, showHeaders: sections > 1 };
+    const count = grouped.length + (ungrouped.length ? 1 : 0) + (recent.length ? 1 : 0);
+    return { grouped, ungrouped, recent, showHeaders: count > 1 };
   }
 
   /* 主机显示名（归一化）：`用户名@地址` —— 别名里内嵌的 user@ 会被拆出来，
@@ -1514,20 +1538,28 @@
       sshPicker.setPlaceholder(i18n.t('terminalWin.sshPlaceholder'));
     }
     let hosts = [];
+    let recent = [];
     try {
       const result = await window.ships.ssh.list();
       hosts = (result && result.hosts) || [];
+      recent = (result && result.recent) || [];
     } catch (err) {
       hosts = [];
+      recent = [];
     }
     sshHosts = hosts;
+    sshRecent = recent;
     // 占位「SSH」不再作为可选项出现（仅未选择时显示在触发器上）。
-    // 顺序：有分组的主机（按分组出现顺序）在前，未分组的主机排最后。
-    const { grouped, ungrouped, showHeaders } = groupSshHosts(hosts);
+    // 顺序：**「上次使用」分组在最前**，其余有分组的主机（按分组出现顺序）在前，未分组的主机排最后。
+    const { grouped, ungrouped, recent: recentHosts, showHeaders } = groupSshHosts(hosts);
     const options = [];
     const pushHost = (host) => {
       options.push({ value: host.alias, label: sshHostLabel(host) });
     };
+    if (recentHosts.length) {
+      options.push({ header: true, label: i18n.t('common.recentUsed') });
+      for (const host of recentHosts) pushHost(host);
+    }
     for (const section of grouped) {
       if (showHeaders) options.push({ header: true, label: section.name });
       for (const host of section.hosts) pushHost(host);
@@ -2585,7 +2617,7 @@
     if (!sshHosts.length) {
       return [{ label: i18n.t('terminalWin.menuNoHosts'), icon: 'server', disabled: true }];
     }
-    const { grouped, ungrouped, showHeaders } = groupSshHosts(sshHosts);
+    const { grouped, ungrouped, recent, showHeaders } = groupSshHosts(sshHosts);
     const items = [];
     const pushHost = (host) => {
       items.push({
@@ -2594,6 +2626,11 @@
         run: () => void connectSshHost(host.alias),
       });
     };
+    // 「上次使用」分组排在最前。
+    if (recent.length) {
+      items.push({ header: true, label: i18n.t('common.recentUsed') });
+      for (const host of recent) pushHost(host);
+    }
     for (const section of grouped) {
       if (showHeaders) items.push({ header: true, label: section.name });
       for (const host of section.hosts) pushHost(host);

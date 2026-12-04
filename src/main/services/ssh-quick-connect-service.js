@@ -9,6 +9,7 @@
 const configService = require('./ssh-config-service');
 const sshService = require('./ssh-service');
 const credentials = require('./ssh-credentials-service');
+const sshRecent = require('./ssh-recent-service');
 const proxyService = require('./proxy-service');
 const { requestLocalNetworkAccess } = require('./local-network-service');
 const { runInTerminal, runInNewTerminal } = require('../ipc/terminal-ipc');
@@ -97,6 +98,8 @@ async function quickConnect(payload, senderWindow) {
     else credentials.remove(alias);
   }
   sshService.detect(target);
+  // 记入「上次使用」（SSH 列表 / 右键列表据此把该分组排在最前）。
+  sshRecent.add(targetAlias);
 
   const socksProxy = await proxyService.resolveSocks(target.hostName, Number(target.port) || 22);
   const command = sshService.buildCommand(target, { socksProxy });

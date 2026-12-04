@@ -131,6 +131,7 @@ const IPC = {
   SFTP_OPEN_VSCODE: 'sftp:open-vscode',
   SFTP_OPEN_WIRESHARK: 'sftp:open-wireshark',
   SFTP_UPLOAD: 'sftp:upload',
+  SFTP_REMOVE: 'sftp:remove',
   SFTP_CLOSE: 'sftp:close',
   SFTP_TRANSFER_COMMAND: 'sftp:transfer-command',
   SFTP_PROGRESS: 'sftp:progress',
@@ -226,6 +227,7 @@ const IPC = {
   SSH_CONFIG_EXPORT: 'ssh-config:export',
   SSH_PASSWORD_SAVE: 'ssh-password:save',
   SSH_PASSWORD_REMOVE: 'ssh-password:remove',
+  SSH_PASSWORD_GET: 'ssh-password:get',
 
   BACKUP_EXPORT: 'backup:export',
   BACKUP_IMPORT: 'backup:import',
@@ -397,6 +399,10 @@ const LOG_RETENTION_DAYS = Number.isFinite(appConfig.logRetentionDays) ? appConf
 
 // 文件面板：每个 ssh 目标（用户名@主机）记录最近 cd 到的目录数（去重、越新越靠前）。
 const CD_HISTORY_MAX = Number.isFinite(appConfig.cdHistoryMax) ? appConfig.cdHistoryMax : 10;
+
+// SSH「上次使用」：记录最近连接过的主机别名（去重、越新越靠前），最多 SSH_RECENT_MAX 条。
+// 终端头部的 SSH 下拉与右键菜单据此把「上次使用」分组排在最前。
+const SSH_RECENT_MAX = Number.isFinite(appConfig.sshRecentMax) ? appConfig.sshRecentMax : 5;
 
 // macOS only: NSVisualEffectMaterial used when the native frosted glass is on.
 // 'hud' gives the strongly see-through, low-opacity look of the system HUD
