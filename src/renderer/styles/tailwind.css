@@ -1780,11 +1780,12 @@ body.file-window .fm-tree-row {
 .fm-list-head,
 .fm-row {
   display: grid;
-  /* 顺序：图标 / 文件名 / 体积 / 权限 / 时间（上传 / 分离按钮就放在时间列表头里，不单独开列）
+  /* 顺序：复选框 / 图标 / 文件名 / 体积 / 权限 / 时间（上传 / 分离按钮就放在时间列表头里，不单独开列）
      四个数据列按**占比**分配（fr，JS 写入 --fm-name / --fm-size / --fm-perm / --fm-time，
-     四列合计恒为 100%）：图标列固定 1.9em，其余宽度全部按占比分给数据列 ——
+     四列合计恒为 100%）：复选框列固定 1.3em、图标列固定 1.9em，其余宽度全部按占比分给数据列 ——
      窗口 / 面板怎么缩放，列表都被完整占满，既不留空也不溢出。 */
   grid-template-columns:
+    1.3em
     1.9em
     var(--fm-name, 36.4fr)
     var(--fm-size, 13.6fr)
@@ -1861,7 +1862,7 @@ body.file-window .fm-tree-row {
   background: var(--color-accent-soft);
   box-shadow: inset calc(2 * var(--fm-unit, 1px)) 0 0 var(--color-accent);
 }
-/* 单元格选择：单击文件名 / 体积 / 权限 / 时间选中该单元格并复制内容。 */
+/* 单元格：文件名 / 体积 / 权限 / 时间（各自独立成列）。 */
 .fm-cell-icon,
 .fm-cell-name,
 .fm-cell-size,
@@ -1873,10 +1874,54 @@ body.file-window .fm-tree-row {
   min-width: 0;
   padding: 0 calc(4 * var(--fm-unit, 1px));
 }
-.fm-row [data-cell].cell-selected {
-  background: var(--color-accent-soft);
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+/* 复选框列（多选）：文件行可勾选；目录不可选中，留空占位。 */
+.fm-cell-check,
+.fm-head-check {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fm-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(12 * var(--fm-unit, 1px));
+  height: calc(12 * var(--fm-unit, 1px));
+  border: 1px solid var(--color-border-strong);
   border-radius: calc(3 * var(--fm-unit, 1px));
+  background: transparent;
+  color: transparent;
+  user-select: none;
+  cursor: default;
+}
+.fm-check svg {
+  width: calc(9 * var(--fm-unit, 1px));
+  height: calc(9 * var(--fm-unit, 1px));
+}
+.fm-check.checked {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+/* 半选（表头「全选」：部分文件已选） */
+.fm-check.indeterminate {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.fm-check.indeterminate svg {
+  display: none;
+}
+.fm-check.indeterminate::after {
+  content: '';
+  width: 60%;
+  height: calc(2 * var(--fm-unit, 1px));
+  border-radius: calc(1 * var(--fm-unit, 1px));
+  background: var(--color-accent-fg);
+}
+.fm-head-check .fm-check,
+.fm-row .fm-cell-check .fm-check {
+  cursor: pointer;
 }
 .fm-cell-icon {
   color: var(--color-fg-muted);

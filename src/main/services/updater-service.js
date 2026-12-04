@@ -9,6 +9,7 @@ const { app, shell } = require('electron');
 const settings = require('./settings-service');
 const proxyService = require('./proxy-service');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 const wm = require('../window-manager');
 const {
   IPC,
@@ -18,6 +19,7 @@ const {
   UPDATE_COUNTDOWN_SECONDS,
   UPDATE_CHANGELOG_TIMEOUT_MS,
   APP_NAME,
+  EVENT_KINDS,
 } = require('../../shared/constants');
 const pkg = require('../../../package.json');
 
@@ -296,6 +298,10 @@ function startDownload(info) {
   dl.countdown = 0;
   wm.openUpdateWindow({ size: windowSizeFor() });
   logger.info(`[updater] download start: ${dl.version} (mode=${dl.mode})`);
+  eventLogger.event(EVENT_KINDS.APP_UPDATE, 'update download started', {
+    version: dl.version,
+    mode: dl.mode,
+  });
   if (dl.mode === 'pkg') {
     startPkgDownload().catch(() => {});
   } else {
@@ -791,6 +797,10 @@ function cancelUpdate() {
     }
   }
   logger.file(`[updater] download cancelled (downloading=${wasDownloading})`);
+  eventLogger.event(EVENT_KINDS.APP_UPDATE, 'update download cancelled', {
+    version: dl.version || '-',
+    downloading: wasDownloading,
+  });
   resetDownloadState();
   wm.closeUpdateWindow();
 }
@@ -810,6 +820,9 @@ function onDownloaded(info) {
   dl.percent = 100;
   dl.bytesPerSecond = 0;
   logger.info(`[updater] downloaded: ${info && info.version}`);
+  eventLogger.event(EVENT_KINDS.APP_UPDATE, 'update downloaded', {
+    version: (info && info.version) || dl.version,
+  });
   wm.openUpdateWindow({ size: windowSizeFor() });
   // 先启动倒计时（写入 countdown 初值），再发快照，保证「下载完成」那一刻就有 60 秒。
   startCountdown();

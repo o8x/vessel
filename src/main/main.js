@@ -54,9 +54,10 @@ const { installApplicationMenu } = require('./menu');
 const { requestLocalNetworkAccess } = require('./services/local-network-service');
 const proxyService = require('./services/proxy-service');
 const logger = require('./utils/logger');
+const eventLogger = require('./utils/event-logger');
 const gameService = require('./services/game-service');
 const { DATA_FILES } = require('./utils/paths');
-const { APP_NAME, VERSION, appConfig } = require('../shared/constants');
+const { APP_NAME, VERSION, appConfig, EVENT_KINDS } = require('../shared/constants');
 
 gameService.registerGameScheme();
 
@@ -183,6 +184,11 @@ function printStartupInfo() {
   logger.info('data files:');
   for (const file of DATA_FILES) logger.info(`  - ${file}`);
   logger.info(`games workdir: ${gameService.configuredWorkDir()}`);
+  // 应用启动 = 用户事件（写入事件日志 vessel-events.log）。
+  eventLogger.event(EVENT_KINDS.APP_START, `${APP_NAME} v${VERSION} started`, {
+    version: VERSION,
+    platform: `${process.platform}/${process.arch}`,
+  });
 }
 
 app.on('window-all-closed', () => {
@@ -190,6 +196,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  eventLogger.event(EVENT_KINDS.APP_QUIT, `${APP_NAME} quitting`, { version: VERSION });
   require('./services/cli-service').stop();
   require('./services/clipboard-service').stop();
   require('./services/sftp-service').closeAll();

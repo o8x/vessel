@@ -69,6 +69,7 @@
 | 修改设置项 | `prd/03-flows.md`、`prd/05-data-and-api.md`、`prd/04-feature-list.md` |
 | 修改 SSH 相关行为 | `prd/03-flows.md`、`prd/05-data-and-api.md`、`prd/06-flowcharts.md` |
 | 修改样式常量 | `prd/10-gui-spec.md`、`src/renderer/styles/constants.css` |
+| 修改日志（主日志 / 事件日志 / 事件类型） | `prd/02-overview.md`（日志说明）、`prd/05-data-and-api.md`（§5.1 日志文件、§5.2 `log:event`、§5.5 事件类型表）、`prd/04-feature-list.md`（设置 · 日志）、`prd/11-other.md`（数据位置） |
 | 新增 / 修改图标 | `prd/08-layout.md`、`assets/icons/`（SVG）与 `assets/imgs/`（位图） |
 | 修改 GeoIP / 国旗 | `prd/02-overview.md`（项目结构）、`prd/05-data-and-api.md`（`geo:lookup`）、`prd/08-layout.md`、`assets/geoip.json` / `assets/flags/` |
 | 修改构建 / 脚本 / 依赖 / CI | `prd/07-build-and-release.md`、`package.json`、`pnpm-lock.yaml`、`.github/workflows/*.yml` |

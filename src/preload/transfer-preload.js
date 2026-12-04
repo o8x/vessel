@@ -18,6 +18,9 @@ const api = {
   onSettingsChanged: (cb) => on(IPC.SETTINGS_CHANGED, cb),
   onThemeChanged: (cb) => on(IPC.THEME_CHANGED, cb),
   log: (text) => ipcRenderer.send(IPC.LOG_WRITE, text),
+  // 上报「用户事件」：写入事件日志 vessel-events.log（与主日志分离）。
+  event: (kind, message, fields) =>
+    ipcRenderer.send(IPC.LOG_EVENT, { kind, message, fields }),
   ssh: {
     list: () => ipcRenderer.invoke(IPC.SSH_LIST),
     onConfigChanged: (cb) => on(IPC.SSH_CONFIG_CHANGED, cb),

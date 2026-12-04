@@ -36,8 +36,10 @@ const NUTRIENT_FILE = path.join(DATA_DIR, 'nutrient-records.json');
 // 日志按天写入 LOG_DIR 下的 vessel-YYYY-MM-DD.log（见 logger.js）。
 // macOS 放到 ~/Library/Logs/Vessel：Console.app 的「日志报告」会收录该目录（与 JetBrains/CLion 一致），
 // 与用户数据目录分离；其它平台退回应用数据目录下的 logs/。
-const LOG_DIR =
-  process.platform === 'darwin'
+// 环境变量 VESSEL_LOG_DIR（兼容旧 SHIPS_LOG_DIR）可覆盖目录位置（测试 / 自定义用）。
+const LOG_DIR = process.env.VESSEL_LOG_DIR || process.env.SHIPS_LOG_DIR
+  ? path.resolve(process.env.VESSEL_LOG_DIR || process.env.SHIPS_LOG_DIR)
+  : process.platform === 'darwin'
     ? path.join(os.homedir(), 'Library', 'Logs', 'Vessel')
     : path.join(DATA_DIR, 'logs');
 const SSH_CONFIG_FILE = process.env.VESSEL_SSH_CONFIG || process.env.SHIPS_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
@@ -53,6 +55,19 @@ function logFileForDate(date) {
 
 function todayLogFile() {
   return logFileForDate(new Date());
+}
+
+/* 事件日志（只记用户及其关联操作的事件，见 utils/event-logger.js）：
+   当天的事件写在固定文件 vessel-events.log；跨天时归档为 vessel-events-YYYY-MM-DD.log。
+   维护规则与主日志一致（按天滚动 + 保留期内自动删除）。 */
+const EVENT_LOG_FILE = path.join(LOG_DIR, 'vessel-events.log');
+
+function eventLogArchiveFile(date) {
+  const d = date instanceof Date ? date : new Date();
+  return path.join(
+    LOG_DIR,
+    `vessel-events-${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}.log`
+  );
 }
 
 const DATA_FILES = [
@@ -100,8 +115,10 @@ module.exports = {
   NUTRIENT_FILE,
   EDITOR_BACKUP_DIR,
   LOG_DIR,
+  EVENT_LOG_FILE,
   todayLogFile,
   logFileForDate,
+  eventLogArchiveFile,
   SSH_CONFIG_FILE,
   DATA_FILES,
   describeDataFiles,

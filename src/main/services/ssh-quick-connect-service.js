@@ -14,8 +14,9 @@ const proxyService = require('./proxy-service');
 const { requestLocalNetworkAccess } = require('./local-network-service');
 const { runInTerminal, runInNewTerminal } = require('../ipc/terminal-ipc');
 const { broadcast } = require('../window-manager');
-const { IPC } = require('../../shared/constants');
+const { IPC, EVENT_KINDS } = require('../../shared/constants');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 
 /* config 条目的实际连接目标（`用户名@地址`）：没有 User / HostName 时从别名里拆。 */
 function hostTarget(host) {
@@ -106,6 +107,14 @@ async function quickConnect(payload, senderWindow) {
   logger.file(
     `[ssh] quick-connect ${targetAlias} -> ${inCurrentTerminal ? 'current' : 'new'} terminal (${password ? 'password' : 'key ~/.ssh/id_ed25519'}): ${command}`
   );
+  eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh quick connect', {
+    alias: targetAlias,
+    host: hostName,
+    port,
+    user: user || '-',
+    target: inCurrentTerminal ? 'current-terminal' : 'new-terminal',
+    auth: password ? 'password' : 'key',
+  });
   const started = inCurrentTerminal
     ? runInTerminal(command, password, targetAlias, senderWindow)
     : runInNewTerminal(command, password, targetAlias);

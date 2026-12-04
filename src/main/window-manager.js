@@ -17,6 +17,7 @@ const {
   IPC,
   SPACE_CONFIRM_DELAY_MS,
   FOCUS_PIN_SKIP_MS,
+  EVENT_KINDS,
 } = require('../shared/constants');
 const settings = require('./services/settings-service');
 const {
@@ -29,6 +30,7 @@ const {
 const { readJson, writeJson } = require('./utils/json-store');
 const { clampNumber, displaySignature, displayBySignature, clampBounds } = require('./utils/window-geometry');
 const logger = require('./utils/logger');
+const eventLogger = require('./utils/event-logger');
 const spaceService = require('./services/space-service');
 const gameService = require('./services/game-service');
 const editorBackup = require('./services/editor-backup-service');
@@ -1052,7 +1054,11 @@ function createWindowWindow() {
   });
 
   const windowId = mainWindow.id;
-  logger.file(`[main-window] window created (${windowId}) glass=${glass}`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'main window created', {
+    window: 'main',
+    id: windowId,
+    glass: glass ? 'on' : 'off',
+  });
   // 普通窗口层级（不置顶）；先按单桌面窗口创建，显示时再「临时加入所有桌面 →
   // 绑定当前桌面」，避免被拉回旧 Space。
   mainWindow.setAlwaysOnTop(false);
@@ -1082,7 +1088,10 @@ function createWindowWindow() {
     mainWindow.hide();
   });
   mainWindow.on('closed', function onClosed() {
-    logger.file(`[main-window] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'main window destroyed', {
+      window: 'main',
+      id: windowId,
+    });
     if (mainWindow === this) mainWindow = null;
   });
 
@@ -1204,7 +1213,10 @@ function openSettingsWindow(section, editSshAlias) {
   });
 
   const windowId = settingsWindow.id;
-  logger.file(`[settings-window] window created (${windowId})`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'settings window created', {
+    window: 'settings',
+    id: windowId,
+  });
   settingsWindow.loadFile(path.join(RENDERER_DIR, 'settings.html'));
   settingsWindow.webContents.setZoomFactor(1);
   settingsWindow.webContents.on('did-finish-load', () => {
@@ -1229,7 +1241,10 @@ function openSettingsWindow(section, editSshAlias) {
     }
   });
   settingsWindow.on('closed', () => {
-    logger.file(`[settings-window] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'settings window destroyed', {
+      window: 'settings',
+      id: windowId,
+    });
     settingsWindow = null;
     closeFontPickerWindow();
   });
@@ -1274,7 +1289,10 @@ function openFontPickerWindow() {
   });
 
   const windowId = fontPickerWindow.id;
-  logger.file(`[font-picker] window created (${windowId})`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'font picker created', {
+    window: 'font-picker',
+    id: windowId,
+  });
   fontPickerWindow.loadFile(path.join(RENDERER_DIR, 'font-picker.html'));
   fontPickerWindow.webContents.setZoomFactor(1);
   fontPickerWindow.webContents.on('did-finish-load', () => {
@@ -1289,7 +1307,10 @@ function openFontPickerWindow() {
     fontPickerWindow.focus();
   });
   fontPickerWindow.on('closed', () => {
-    logger.file(`[font-picker] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'font picker destroyed', {
+      window: 'font-picker',
+      id: windowId,
+    });
     fontPickerWindow = null;
   });
 
@@ -1367,7 +1388,10 @@ function openTerminalWindow(options) {
   lastTerminalWindow = win;
   // 新开的终端窗口**默认固定**：失焦时不缩成悬浮球（渲染层可用头栏图钉按钮取消）。
   win.__ballPin = true;
-  logger.file(`[terminal] window created (${windowId})`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'terminal window created', {
+    window: 'terminal',
+    id: windowId,
+  });
   // 创建时（页面还没加载完、窗口尚未 show）就读取并记录所在 Space：读取值代表「打开时」的桌面，
   // 避免 ready-to-show / focus 时用户已切换桌面，把切换后的桌面误记成原桌面。
   rememberTerminalSpace(win);
@@ -1471,7 +1495,10 @@ function openTerminalWindow(options) {
     saveTerminalGeometry(win);
   });
   win.on('closed', () => {
-    logger.file(`[terminal] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'terminal window destroyed', {
+      window: 'terminal',
+      id: windowId,
+    });
     // 窗口销毁 = 会话结束：该窗口的 SFTP 连接一并关闭（延迟 require 避免依赖环）。
     require('./services/sftp-service').closeForOwner(ownerId);
     terminalWindows.delete(win);
@@ -1603,7 +1630,10 @@ function openFileWindow(target, pathArg) {
     },
   });
   const windowId = fileWindow.id;
-  logger.file(`[file-window] window created (${windowId})`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'file window created', {
+    window: 'file',
+    id: windowId,
+  });
   fileWindowOwnerId = fileWindow.webContents.id;
   fileWindow.webContents.setVisualZoomLevelLimits(1, 1);
   fileWindow.webContents.setZoomFactor(1);
@@ -1629,7 +1659,10 @@ function openFileWindow(target, pathArg) {
   });
   fileWindow.on('close', () => saveFileWindowGeometry());
   fileWindow.on('closed', () => {
-    logger.file(`[file-window] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'file window destroyed', {
+      window: 'file',
+      id: windowId,
+    });
     require('./services/sftp-service').closeForOwner(fileWindowOwnerId);
     fileWindowOwnerId = null;
     fileWindow = null;
@@ -1778,7 +1811,10 @@ function openTransferWindow(target, pathArg, rightTarget, rightPath) {
     },
   });
   const windowId = transferWindow.id;
-  logger.file(`[transfer-window] window created (${windowId})`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'transfer window created', {
+    window: 'transfer',
+    id: windowId,
+  });
   transferWindowOwnerId = transferWindow.webContents.id;
   transferWindow.webContents.setVisualZoomLevelLimits(1, 1);
   transferWindow.webContents.setZoomFactor(1);
@@ -1803,7 +1839,10 @@ function openTransferWindow(target, pathArg, rightTarget, rightPath) {
   });
   transferWindow.on('close', () => saveTransferWindowGeometry());
   transferWindow.on('closed', () => {
-    logger.file(`[transfer-window] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'transfer window destroyed', {
+      window: 'transfer',
+      id: windowId,
+    });
     require('./services/sftp-service').closeForOwner(transferWindowOwnerId);
     transferWindowOwnerId = null;
     transferWindow = null;
@@ -1898,7 +1937,11 @@ function openFileEditorWindow(ownerSender, payload) {
   win.__editorClosePrompt = false;
   const windowId = win.id;
   fileEditorWindows.add(win);
-  logger.file(`[file-editor] window created (${windowId}) ${filePath}`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'file editor created', {
+    window: 'editor',
+    id: windowId,
+    file: filePath,
+  });
   win.setTitle(fileEditorTitle(win.__editorInfo));
   win.loadFile(path.join(RENDERER_DIR, 'file-editor.html'));
   win.webContents.setVisualZoomLevelLimits(1, 1);
@@ -1919,7 +1962,10 @@ function openFileEditorWindow(ownerSender, payload) {
     win.focus();
   });
   win.on('closed', () => {
-    logger.file(`[file-editor] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'file editor destroyed', {
+      window: 'editor',
+      id: windowId,
+    });
     if (win.__editorDiscardBackups && win.__editorInfo) {
       editorBackup.clearBackups(win.__editorInfo);
     }
@@ -2179,7 +2225,11 @@ function openGameWindow(game) {
     },
   });
   const windowId = gameWindow.id;
-  logger.file(`[game-window] window created (${windowId}) game=${game && game.id ? game.id : '-'}`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'game window created', {
+    window: 'game',
+    id: windowId,
+    game: game && game.id ? game.id : '-',
+  });
   gameWindowGame = game;
   gameWindowClosePending = false;
   if (gameWindowCloseTimer) {
@@ -2254,7 +2304,10 @@ function openGameWindow(game) {
     if (!win.isDestroyed()) win.webContents.send(IPC.GAME_FULLSCREEN, { fullscreen: false });
   });
   win.on('closed', () => {
-    logger.file(`[game-window] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'game window destroyed', {
+      window: 'game',
+      id: windowId,
+    });
     if (gameWindowCloseTimer) {
       clearTimeout(gameWindowCloseTimer);
       gameWindowCloseTimer = null;
@@ -2396,7 +2449,10 @@ function openUpdateWindow(options) {
   });
 
   const windowId = updateWindow.id;
-  logger.file(`[update-window] window created (${windowId})`);
+  eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'update window created', {
+    window: 'update',
+    id: windowId,
+  });
   updateWindow.loadFile(path.join(RENDERER_DIR, 'update.html'));
   updateWindow.webContents.setZoomFactor(1);
   updateWindow.webContents.on('did-finish-load', () => {
@@ -2417,7 +2473,10 @@ function openUpdateWindow(options) {
     updateWindow.focus();
   });
   updateWindow.on('closed', () => {
-    logger.file(`[update-window] window destroyed (${windowId})`);
+    eventLogger.event(EVENT_KINDS.WINDOW_CLOSE, 'update window destroyed', {
+      window: 'update',
+      id: windowId,
+    });
     updateWindow = null;
   });
 

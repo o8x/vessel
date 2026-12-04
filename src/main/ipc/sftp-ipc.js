@@ -5,12 +5,13 @@
 // detached file window).
 
 const { clipboard, shell } = require('electron');
-const { IPC } = require('../../shared/constants');
+const { IPC, EVENT_KINDS } = require('../../shared/constants');
 const sftp = require('../services/sftp-service');
 const cdHistory = require('../services/cd-history-service');
 const vscode = require('../services/vscode-service');
 const wireshark = require('../services/wireshark-service');
 const wm = require('../window-manager');
+const eventLogger = require('../utils/event-logger');
 
 function isAllowedSender(event) {
   const fileWin = wm.getFileWindow();
@@ -112,6 +113,7 @@ function registerSftpIpc(ipcMain) {
     const list = (Array.isArray(raw) ? raw : [raw]).map((p) => String(p || '')).filter(Boolean);
     if (!list.length) return { ok: false };
     clipboard.writeText(list.join('\n'));
+    eventLogger.event(EVENT_KINDS.FILE_COPY, 'copy remote path', { count: list.length });
     return { ok: true, paths: list };
   });
 
@@ -120,7 +122,12 @@ function registerSftpIpc(ipcMain) {
     if (!isAllowedSender(event)) return { ok: false };
     const raw = (payload && payload.paths) || (payload && payload.path);
     const result = sftp.reference(payload && payload.id, raw);
-    if (result && result.ok) clipboard.writeText(result.references.join('\n'));
+    if (result && result.ok) {
+      clipboard.writeText(result.references.join('\n'));
+      eventLogger.event(EVENT_KINDS.FILE_COPY, 'copy remote reference', {
+        count: result.references.length,
+      });
+    }
     return result;
   });
 

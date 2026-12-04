@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { dialog, clipboard } = require('electron');
-const { IPC, DEFAULT_SETTINGS } = require('../../shared/constants');
+const { IPC, DEFAULT_SETTINGS, EVENT_KINDS } = require('../../shared/constants');
 const terminal = require('../services/terminal-service');
 const settings = require('../services/settings-service');
 const iterm = require('../services/iterm-service');
@@ -14,6 +14,7 @@ const credentials = require('../services/ssh-credentials-service');
 const proxyService = require('../services/proxy-service');
 const wm = require('../window-manager');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 const { DATA_DIR } = require('../utils/paths');
 
 // 设置 → 终端 里「重置」要恢复的设置项（都来自 package.json 的 vessel 配置）。
@@ -216,6 +217,10 @@ function registerTerminalIpc(ipcMain) {
     const next = settings.set(terminalDefaults());
     wm.forgetTerminalGeometry();
     logger.file('[terminal] settings reset to defaults');
+    eventLogger.event(EVENT_KINDS.SETTINGS_CHANGE, 'reset terminal settings', {
+      scope: 'terminal',
+      action: 'reset',
+    });
     return { ok: true, settings: next };
   });
 
@@ -275,6 +280,10 @@ function registerTerminalIpc(ipcMain) {
       return { ok: false, error: err.message };
     }
     logger.file(`[terminal] buffer saved: ${filePath} (${Buffer.byteLength(text, 'utf8')} bytes)`);
+    eventLogger.event(EVENT_KINDS.FILE_CREATE, 'save terminal buffer', {
+      path: filePath,
+      bytes: Buffer.byteLength(text, 'utf8'),
+    });
     const win = wm.openFileEditorWindow(event.sender, {
       local: true,
       path: filePath,
@@ -310,6 +319,11 @@ function registerTerminalIpc(ipcMain) {
     logger.file(
       `[terminal] duplicate alias=${alias} dir=${dir || '-'} auth=${secret ? 'password' : 'key'}: ${command}`
     );
+    eventLogger.event(EVENT_KINDS.TERMINAL_DUPLICATE, 'duplicate terminal', {
+      alias,
+      dir: dir || '-',
+      auth: secret ? 'password' : 'key',
+    });
     return started ? { ok: true, command } : { ok: false, error: 'terminal unavailable', command };
   });
 

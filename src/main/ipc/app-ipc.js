@@ -6,6 +6,7 @@ const { app, shell, BrowserWindow, dialog, clipboard, ClipboardItem } = require(
 const os = require('os');
 const { IPC, VERSION, TERMINAL_WINDOW } = require('../../shared/constants');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 const updater = require('../services/updater-service');
 const fontService = require('../services/font-service');
 const localAddressService = require('../services/local-address-service');
@@ -169,6 +170,15 @@ function registerAppIpc(ipcMain) {
   // 渲染层请求写日志：控制台 + vessel.log（窗口尺寸 / 字体 / 行高等调试信息）。
   ipcMain.on(IPC.LOG_WRITE, (_event, text) => {
     logger.info(String(text == null ? '' : text));
+  });
+
+  // 渲染层上报「用户事件」（工具调用、文件管理器里的操作…）：
+  // 写入事件日志 vessel-events.log（与主日志分离，见 utils/event-logger.js）。
+  ipcMain.on(IPC.LOG_EVENT, (_event, payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    const kind = String(payload.kind || '').trim();
+    if (!kind) return;
+    eventLogger.event(kind, payload.message, payload.fields);
   });
 
   // 把 PNG data URL 写进系统剪贴板（二维码工具「复制二维码」）。

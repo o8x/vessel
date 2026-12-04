@@ -2,9 +2,10 @@
 
 const path = require('path');
 const { Tray, Menu, nativeImage, app, clipboard } = require('electron');
-const { APP_NAME, TRAY_CLICK_ACTIONS, TRAY_HIDDEN_TOOL_IDS } = require('../shared/constants');
+const { APP_NAME, TRAY_CLICK_ACTIONS, TRAY_HIDDEN_TOOL_IDS, EVENT_KINDS } = require('../shared/constants');
 const settings = require('./services/settings-service');
 const logger = require('./utils/logger');
+const eventLogger = require('./utils/event-logger');
 
 const TRAY_ICON = path.join(__dirname, '..', '..', 'assets', 'imgs', 'trayTemplate.png');
 
@@ -37,6 +38,7 @@ function getAllTools() {
 /* 重启应用：先登记「退出后重新拉起当前可执行文件」，再正常走退出流程，
    让 before-quit 里的清理（终端会话、托盘销毁等）照常执行。 */
 function restartApp() {
+  eventLogger.event(EVENT_KINDS.APP_RESTART, `${APP_NAME} restarting`, { source: 'tray' });
   app.relaunch();
   app.quit();
 }
@@ -136,6 +138,11 @@ function buildTotpToolItem(item) {
     const code = codes[account.id];
     if (!code) return;
     clipboard.writeText(String(code));
+    eventLogger.event(EVENT_KINDS.TOOL_CALL, 'copy 2fa code', {
+      tool: 'twofa',
+      action: 'copy',
+      id: account.id,
+    });
   };
   if (accounts.length === 1) {
     return { label: item.label, click: () => copyCode(accounts[0]) };
@@ -173,6 +180,14 @@ async function connectHost(host) {
     const secret = credentials.has(host.alias) ? credentials.get(host.alias) : '';
     // 记入「上次使用」（SSH 列表 / 右键列表据此把该分组排在最前）。
     sshRecent.add(host.alias);
+    eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh connect', {
+      alias: host.alias,
+      host: host.hostName,
+      port: host.port || 22,
+      user: host.user || '-',
+      target: 'terminal',
+      command,
+    });
     const started = runInNewTerminal(command, secret, host.alias);
     if (!started) logger.warn(`[tray] ssh connect(alias=${host.alias}) failed: terminal unavailable`);
     return Boolean(started);

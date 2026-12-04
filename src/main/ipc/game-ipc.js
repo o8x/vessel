@@ -1,10 +1,11 @@
 'use strict';
 
 const { dialog, shell } = require('electron');
-const { IPC } = require('../../shared/constants');
+const { IPC, EVENT_KINDS } = require('../../shared/constants');
 const settings = require('../services/settings-service');
 const games = require('../services/game-service');
 const wm = require('../window-manager');
+const eventLogger = require('../utils/event-logger');
 const {
   GAME_ENGINES,
   GAME_EMULATOR_VERSION,
@@ -191,6 +192,10 @@ function registerGameIpc(ipcMain) {
         void err;
       }
       wm.openGameWindow(game);
+      eventLogger.event(EVENT_KINDS.GAME_LAUNCH, 'launch game', {
+        game: game.id,
+        title: game.title || game.id,
+      });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };

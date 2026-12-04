@@ -147,12 +147,26 @@
 
   dom.content.addEventListener('wheel', onContentWheel, { passive: false });
 
-  function setActive(id) {
+  function setActive(id, viaUser) {
     state.activeId = id;
     Array.from(dom.tablist.children).forEach((btn) => {
       btn.classList.toggle('tab-active', btn.dataset.tool === id);
     });
     mountTool(id);
+    // 用户主动切换工具 = 一次「工具调用」，写入事件日志（启动时的默认工具不算）。
+    if (viaUser) reportToolCall(id);
+  }
+
+  /* 上报工具调用（写入事件日志 vessel-events.log）。 */
+  function reportToolCall(id) {
+    try {
+      if (!window.ships || typeof window.ships.event !== 'function') return;
+      const kinds = window.ShipsConstants && window.ShipsConstants.EVENT_KINDS;
+      const kind = (kinds && kinds.TOOL_CALL) || 'tool.call';
+      window.ships.event(kind, `open tool ${id}`, { tool: id, action: 'open' });
+    } catch (err) {
+      /* ignore */
+    }
   }
 
   /* 托盘右键菜单点击某个工具：主进程显示主界面并要求加载该工具。
@@ -164,7 +178,7 @@
       state.pendingTool = toolId;
       return;
     }
-    setActive(toolId);
+    setActive(toolId, true);
   }
 
   if (window.ships && typeof window.ships.onShowTool === 'function') {
@@ -192,7 +206,7 @@
         dataset: { tool: tool.id },
       });
       btn.innerHTML = Icons[tool.icon](24, true);
-      btn.addEventListener('click', () => setActive(tool.id));
+      btn.addEventListener('click', () => setActive(tool.id, true));
       dom.tablist.appendChild(btn);
     }
   }

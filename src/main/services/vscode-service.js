@@ -7,6 +7,8 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
+const { EVENT_KINDS } = require('../../shared/constants');
 
 const VSCODE_BUNDLE_ID = 'com.microsoft.VSCode';
 const CODE_CLI_CANDIDATES = [
@@ -40,6 +42,7 @@ function openPath(filePath) {
         return;
       }
       logger.file(`[vscode] opened ${target}`);
+      eventLogger.event(EVENT_KINDS.FILE_OPEN, 'open with VS Code', { path: target, app: 'vscode' });
       resolve({ ok: true });
     });
   });

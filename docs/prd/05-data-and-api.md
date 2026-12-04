@@ -7,7 +7,8 @@
 | 文件 | 位置 | 结构 | 生命周期 |
 | --- | --- | --- | --- |
 | `settings.json` | `app.getPath('userData')`（macOS：`~/Library/Application Support/vessel/settings.json`） | `{ locale, theme, accent, launchAtLogin, vibrancy, glassOpacity, developerMode, clipboardLimit, clipboardPollMs, terminalShell, terminalFontFamily, terminalFontSize, terminalWindowWidth, terminalWindowHeight, terminalAlwaysOnTop（遗留字段，恒为 `false`、启动时归一）, terminalScrollback, terminalSearchQuery（终端查找上次关键词，关闭 / 重启后回填）, terminalOpacity（聚焦时的底色透明度；旧默认值 5% / 20% 仅在旧版本写出的设置文件上迁移为 10%）, terminalBlurOpacity（失焦时的底色透明度，0 = 不透明、100 = 完全透明，默认 80%）, mainWindowHotkey, terminalHotkey, terminalCloseAction, sshBuiltinTerminal, followSystemProxy, sftpDownloadDir, terminalBallEnabled, terminalBallDelayMs, terminalBallSize, terminalBallIcon, terminalBallDark, terminalBallTransparent, fileWindowAlwaysOnTop, gameWorkDir, gameFdsBios, gameCommonKeys, gameKeymaps, gameHotkeys, gameVolume, gameControlsHidden, logRetentionDays, trayClickAction（`menu` = 点击托盘图标弹右键菜单（默认）/ `window` = 直接显示主界面，见 §3.2） }` | 持久；重启保留 |
-| `vessel-YYYY-MM-DD.log` | **macOS：`~/Library/Logs/Vessel/`**（Console.app 的「日志报告」会收录该目录，与 JetBrains/CLion 一致，与用户数据目录分离）；其它平台：`app.getPath('userData')` 的 `logs/` 子目录（`src/main/utils/paths.js` 的 `LOG_DIR`，按 `process.platform` 选择） | 按天追加的文本日志（启动信息、SSH 探测 / SFTP / 终端 / 文件管理等）；启动时把数据文件清单也写进去 | 持久；**惰性清理**：每天首次写日志时删除保留期之前的日志文件（保留天数取设置 `logRetentionDays`，默认 **7 天**，来自 `package.json` 的 `vessel.logRetentionDays`） |
+| `vessel-YYYY-MM-DD.log` | **macOS：`~/Library/Logs/Vessel/`**（Console.app 的「日志报告」会收录该目录，与 JetBrains/CLion 一致，与用户数据目录分离）；其它平台：`app.getPath('userData')` 的 `logs/` 子目录（`src/main/utils/paths.js` 的 `LOG_DIR`，按 `process.platform` 选择；环境变量 `VESSEL_LOG_DIR` 可覆盖目录） | 按天追加的文本日志（**技术细节**：启动信息、SSH 探测过程 / 代理 / 错误栈 / 窗口几何等）；启动时把数据文件清单也写进去 | 持久；**惰性清理**：每天首次写日志时删除保留期之前的日志文件（保留天数取设置 `logRetentionDays`，默认 **7 天**，来自 `package.json` 的 `vessel.logRetentionDays`） |
+| `vessel-events.log` | 同上目录（与主日志同一目录） | **事件日志**：只记录**用户及其关联操作**的事件，每行格式 `<ISO 时间> [event] <类型> <描述> [key=value …]`；类型见 §5.5 的事件类型表 | 持久；**维护规则与主日志一致**：跨天时当天文件归档为 `vessel-events-YYYY-MM-DD.log`（内容归属日期按文件最后写入时间还原），归档文件超过保留期（`logRetentionDays`，默认 7 天）自动删除（每天首次写事件时清理一次） |
 | `ssh-detected.json` | 同上目录 | `{ [alias]: { os, family, label, at } }` | 持久；缓存探测结果 |
 | `ssh-credentials.json` | 同上目录 | `{ entries: { [别名]: { iv, tag, data } } }`（**AES-256-GCM 密文**，全 base64） | 持久；在设置里保存 / 清除 SSH 密码时更新。密钥随机生成、存 `ssh-credentials.key`（0600）；密码明文不落盘，连接时主进程解密后交给内置终端自动输入（见 §3.4） |
 | `ssh-credentials.key` | 同上目录 | base64 的 32 字节随机密钥（0600） | 持久；首次存密码时生成，用于加解密 `ssh-credentials.json` |
@@ -184,6 +185,7 @@
 | `dialog:open-dir` | `{ defaultPath? }` | `{ path }` 或 `null` | 打开系统目录选择对话框（设置 → 数据 → 文件下载目录） |
 | `dialog:open-files` | — | `{ paths: string[] }` | 多选对话框（文件管理「上传」按钮 / 右键「上传」），返回本地绝对路径列表；**macOS 可同时选文件与目录**（NSOpenPanel 的「可选文件」「可选目录」两个开关都打开）；Windows / Linux 的系统对话框无法同时选两者，Electron 在这两个平台上会退化为目录选择器 |
 | `log:write` | `text`（渲染→主 send） | — | 渲染层请求写日志：主进程用 `logger.info` 把文本同时输出到**控制台与当天日志文件**（终端窗口尺寸 / 字体 / 行高度量，见 §3.8-4） |
+| `log:event` | `{ kind, message?, fields? }`（渲染→主 send） | — | 渲染层上报**用户事件**：主进程写入**事件日志** `vessel-events.log`（与主日志分离，见 §5.5）；`kind` 为空时忽略 |
 
 **send（渲染 → 主，单向）**
 
@@ -308,5 +310,35 @@
   `_vessel` 只在已加载 `compinit`（存在 `compdef`）时注册补全，不影响未使用补全的 shell；补全候选来自 `vessel __complete`（`tool` = 工具 id、`ssh` = `用户名@地址`）。新开终端后生效。
 - 设置页的「安装 CLI」按钮仅在 macOS 显示（`app:info` 的 `platform === 'darwin'`）；已安装时按钮变为「重新安装」并显示安装路径。
 
+### 5.5 事件日志（事件类型）
+
+事件日志与主日志**分离**：主日志记技术细节，事件日志**只记用户及其关联操作**（实现见 `src/main/utils/event-logger.js`，事件类型常量见 `src/shared/constants.js` 的 `EVENT_KINDS`）。
+
+| 事件类型 | 触发时机 | 关键字段 |
+| --- | --- | --- |
+| `app.start` | 应用启动完成（打印启动信息时） | `version`、`platform` |
+| `app.quit` | 应用退出（`before-quit`） | `version` |
+| `app.restart` | 用户触发重启（托盘「重新启动」/ CLI `restart`） | `source` |
+| `app.update` | 更新下载开始 / 完成 / 被取消 | `version`、`mode` |
+| `window.open` / `window.close` | 各类窗口新建 / 销毁（主界面 / 设置 / 终端 / 文件 / 编辑器 / 游戏 / 更新） | `window`（窗口类型）、`id` |
+| `terminal.duplicate` | 复制终端（新开一扇终端并连接同一主机、进入同一目录） | `alias`、`dir`、`auth` |
+| `terminal.session.start` / `terminal.session.end` | 内置终端会话（PTY）启动 / 结束 | `session`、`cols`、`rows`、`shell`、`code` |
+| `ssh.connect` | 发起 SSH 连接（托盘 / 终端下拉 / 快速连接 / CLI / 「在终端打开」） | `alias`、`host`、`port`、`user`、`target`、`auth` |
+| `ssh.disconnect` | 远端 ssh 进程退出（终端内检测到退出标记） | `target` |
+| `sftp.connect` / `sftp.disconnect` | SFTP 会话建立 / 关闭 | `session`、`target`、`home` |
+| `file.create` | 新建文件（内置编辑器新建 / 保存终端缓冲 / Markdown 图片另存 / CLI 新建） | `path`、`bytes` |
+| `file.modify` | 修改并保存远端文件 | `remote`、`bytes` |
+| `file.delete` | 删除远端文件 / 目录 | `remote`、`type` |
+| `file.upload` / `file.download` | 上传 / 下载（单文件或整个目录） | `local`、`remote`、`bytes` |
+| `file.open` | 打开文件（内置编辑器 / VS Code / Wireshark / CLI） | `path`、`app` |
+| `file.copy` | 复制远端路径 / 引用 | `count` |
+| `transfer.start` / `transfer.done` | 远端 → 远端文件传输开始 / 完成 | `source`、`dest`、`bytes`、`files` |
+| `settings.change` | 设置项变更（只记改动的键名，不记具体值） | `keys` |
+| `tool.call` | 用户调用工具（切换工具页 / 托盘复制 2FA 验证码 / CLI 打开工具） | `tool`、`action`、`source` |
+| `game.launch` | 启动游戏 | `game`、`title` |
+
+- **渲染层上报**：渲染层不能直接写文件，通过 IPC `log:event`（`{ kind, message, fields }`）交给主进程写入（见 §5.2）。
+- **一行格式**：`<ISO 时间> [event] <类型> <描述> [key=value …]`；含空格的字段值用双引号包裹，空值字段省略。
+- **调试模式**（未打包运行 / `VESSEL_DEBUG=1` / `--debug`）下事件同时输出到控制台（同一条只输出一次），生产模式只写文件。
 
 ---

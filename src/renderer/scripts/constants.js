@@ -101,6 +101,12 @@ window.ShipsConstants = {
   WIRESHARK_EXTENSIONS: ['pcap', 'pcapng'],
   WIRESHARK_MAX_BYTES: 4 * 1024 * 1024 * 1024,
   DEBOUNCE_MS: 120,
+  // 事件日志（vessel-events.log）的事件类型：与 src/shared/constants.js 的 EVENT_KINDS 一致，
+  // 渲染层只用到「工具调用」这一类（上报给主进程写入事件日志）。
+  EVENT_KINDS: {
+    TOOL_CALL: 'tool.call',
+    SSH_DISCONNECT: 'ssh.disconnect',
+  },
   // 游戏列表分批渲染：每批 tile 数量（几千个 ROM 时避免一次性建满 DOM）。
   GAME_TILE_CHUNK_SIZE: 120,
   // 占位封面文字：忽略括号内容，取前两个有效单词；连接字符不计入长度；

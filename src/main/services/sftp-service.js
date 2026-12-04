@@ -18,7 +18,8 @@ const credentials = require('./ssh-credentials-service');
 const proxyService = require('./proxy-service');
 const settings = require('./settings-service');
 const logger = require('../utils/logger');
-const { FILE_EDITOR_MAX_BYTES } = require('../../shared/constants');
+const eventLogger = require('../utils/event-logger');
+const { FILE_EDITOR_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
 
 const READY_TIMEOUT_MS = 12000;
 const KEEPALIVE_MS = 15000;
@@ -231,6 +232,11 @@ function connect(input, ownerId) {
             if (sessions.get(id) === entry) sessions.delete(id);
           });
           logger.file(`[sftp] ready ${id} (${resolved.target}) home=${homeDir}`);
+          eventLogger.event(EVENT_KINDS.SFTP_CONNECT, 'sftp connected', {
+            session: id,
+            target: resolved.target,
+            home: homeDir,
+          });
           finish({ ok: true, id, home: homeDir, target: resolved.target });
         });
       });
@@ -286,6 +292,10 @@ function close(id) {
     /* ignore */
   }
   logger.file(`[sftp] session closed (${id})`);
+  eventLogger.event(EVENT_KINDS.SFTP_DISCONNECT, 'sftp disconnected', {
+    session: id,
+    target: entry.target || '-',
+  });
   return { ok: true };
 }
 
@@ -479,6 +489,11 @@ function download(id, remotePath, onProgress) {
         return;
       }
       logger.file(`[sftp] downloaded ${target} -> ${localPath}`);
+      eventLogger.event(EVENT_KINDS.FILE_DOWNLOAD, 'download file', {
+        remote: target,
+        local: localPath,
+        target: entry.target || '-',
+      });
       resolve({ ok: true, path: localPath, name });
     });
   });
@@ -497,6 +512,10 @@ function saveLocalText(name, content) {
     return { ok: false, error: err.message };
   }
   logger.file(`[sftp] saved local copy ${localPath} (${data.length} bytes)`);
+  eventLogger.event(EVENT_KINDS.FILE_CREATE, 'save local copy', {
+    local: localPath,
+    bytes: data.length,
+  });
   return { ok: true, path: localPath, name: base };
 }
 
@@ -557,6 +576,11 @@ function uploadAs(id, localPath, remoteDir, remoteName, onProgress) {
         return;
       }
       logger.file(`[sftp] uploaded ${from} -> ${to}`);
+      eventLogger.event(EVENT_KINDS.FILE_UPLOAD, 'upload file', {
+        local: from,
+        remote: to,
+        target: entry.target || '-',
+      });
       resolve({ ok: true, name, path: to });
     });
   });
@@ -675,6 +699,11 @@ function uploadTree(id, localPath, remoteDir, remoteName, onProgress) {
     .then((result) => {
       if (!result || !result.ok) return result;
       logger.file(`[sftp] uploaded tree ${source} -> ${target} (${stats.transferred} bytes)`);
+      eventLogger.event(EVENT_KINDS.FILE_UPLOAD, 'upload directory', {
+        local: source,
+        remote: target,
+        bytes: stats.transferred,
+      });
       return { ok: true, name, path: target, bytes: stats.transferred };
     });
 }
@@ -702,6 +731,11 @@ function remove(id, remotePath) {
             return;
           }
           logger.file(`[sftp] removed ${target}`);
+          eventLogger.event(EVENT_KINDS.FILE_DELETE, 'delete file', {
+            remote: target,
+            type: 'file',
+            target: entry.target || '-',
+          });
           resolve({ ok: true, path: target });
         });
         return;
@@ -734,6 +768,11 @@ function remove(id, remotePath) {
                 return;
               }
               logger.file(`[sftp] removed dir ${target}`);
+              eventLogger.event(EVENT_KINDS.FILE_DELETE, 'delete directory', {
+                remote: target,
+                type: 'dir',
+                target: entry.target || '-',
+              });
               resolve({ ok: true, path: target });
             });
           });
@@ -847,6 +886,11 @@ function writeText(id, remotePath, content) {
         return;
       }
       logger.file(`[sftp] saved ${target} (${data.length} bytes)`);
+      eventLogger.event(EVENT_KINDS.FILE_MODIFY, 'save remote file', {
+        remote: target,
+        bytes: data.length,
+        target: entry.target || '-',
+      });
       resolve({ ok: true, path: target, bytes: data.length });
     });
   });

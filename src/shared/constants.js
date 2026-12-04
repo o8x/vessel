@@ -53,6 +53,7 @@ const IPC = {
   FONT_PICKER_CLOSE: 'font-picker:close',
   WINDOW_CONTROL: 'window:control',
   LOG_WRITE: 'log:write',
+  LOG_EVENT: 'log:event',
   COPY_IMAGE: 'app:copy-image',
   SAVE_IMAGE: 'app:save-image',
   THEME_CHANGED: 'theme:changed',
@@ -397,6 +398,45 @@ const SSH_EXIT_MARKER_COMMAND = "; printf '\\033]777;VesselSshExit\\007'";
 // 日志保留天数（按天写文件，惰性删除更早的日志）。
 const LOG_RETENTION_DAYS = Number.isFinite(appConfig.logRetentionDays) ? appConfig.logRetentionDays : 7;
 
+/* 事件日志（vessel-events.log）的事件类型：**只记录用户及其关联操作**的事件，
+   与主日志（vessel-YYYY-MM-DD.log，技术细节）分离。
+   命名规则：`<对象>.<动作>`（对象 = app / window / terminal / ssh / sftp / file /
+   transfer / settings / tool / game）。 */
+const EVENT_KINDS = {
+  // 应用
+  APP_START: 'app.start',
+  APP_QUIT: 'app.quit',
+  APP_RESTART: 'app.restart',
+  APP_UPDATE: 'app.update',
+  // 窗口（主界面 / 设置 / 终端 / 文件 / 编辑器 / 游戏 / 更新）：用 fields.window 区分
+  WINDOW_OPEN: 'window.open',
+  WINDOW_CLOSE: 'window.close',
+  // 终端
+  TERMINAL_DUPLICATE: 'terminal.duplicate',
+  TERMINAL_SESSION_START: 'terminal.session.start',
+  TERMINAL_SESSION_END: 'terminal.session.end',
+  // 连接
+  SSH_CONNECT: 'ssh.connect',
+  SSH_DISCONNECT: 'ssh.disconnect',
+  SFTP_CONNECT: 'sftp.connect',
+  SFTP_DISCONNECT: 'sftp.disconnect',
+  // 文件（新增 / 删除 / 修改 / 上传 / 下载 / 打开 / 复制）
+  FILE_CREATE: 'file.create',
+  FILE_DELETE: 'file.delete',
+  FILE_MODIFY: 'file.modify',
+  FILE_UPLOAD: 'file.upload',
+  FILE_DOWNLOAD: 'file.download',
+  FILE_OPEN: 'file.open',
+  FILE_COPY: 'file.copy',
+  // 文件传输（远端 → 远端）
+  TRANSFER_START: 'transfer.start',
+  TRANSFER_DONE: 'transfer.done',
+  // 设置 / 工具 / 游戏
+  SETTINGS_CHANGE: 'settings.change',
+  TOOL_CALL: 'tool.call',
+  GAME_LAUNCH: 'game.launch',
+};
+
 // 文件面板：每个 ssh 目标（用户名@主机）记录最近 cd 到的目录数（去重、越新越靠前）。
 const CD_HISTORY_MAX = Number.isFinite(appConfig.cdHistoryMax) ? appConfig.cdHistoryMax : 10;
 
@@ -510,6 +550,7 @@ module.exports = {
   SSH_EXIT_MARKER,
   SSH_EXIT_MARKER_COMMAND,
   LOG_RETENTION_DAYS,
+  EVENT_KINDS,
   CD_HISTORY_MAX,
   VIBRANCY,
   DEFAULT_SETTINGS,

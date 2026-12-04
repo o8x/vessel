@@ -9,6 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const sftp = require('./sftp-service');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
+const { EVENT_KINDS } = require('../../shared/constants');
 
 // 同一时刻只跑一个传输任务。
 let busy = false;
@@ -175,6 +177,13 @@ async function run(request, onProgress) {
     }
 
     report({ phase: 'start', name, path: source, transferred: 0, total, files });
+    eventLogger.event(EVENT_KINDS.TRANSFER_START, 'transfer started', {
+      source,
+      dest: destDir,
+      type: isDir ? 'dir' : 'file',
+      bytes: total,
+      files,
+    });
 
     // 第一段：下载到本地下载目录（保留副本，重名自动加序号）。
     const localPath = sftp.uniqueLocalPath(sftp.downloadDir(), name);
@@ -195,6 +204,13 @@ async function run(request, onProgress) {
 
     report({ phase: 'done', name, path: source, localPath, transferred: total, total, files });
     logger.file(`[transfer] ${source} -> ${destDir} done (${total} bytes, ${files} files, local: ${localPath})`);
+    eventLogger.event(EVENT_KINDS.TRANSFER_DONE, 'transfer finished', {
+      source,
+      dest: destDir,
+      bytes: total,
+      files,
+      local: localPath,
+    });
     return { ok: true, transferred: total, total, files, name, localPath };
   } catch (err) {
     logger.error(`[transfer] failed (${source} -> ${destDir}): ${err.message}`);

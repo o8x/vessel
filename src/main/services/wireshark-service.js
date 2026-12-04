@@ -7,6 +7,8 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
+const { EVENT_KINDS } = require('../../shared/constants');
 
 const WIRESHARK_BUNDLE_ID = 'org.wireshark.Wireshark';
 const WIRESHARK_CLI_CANDIDATES = [
@@ -40,6 +42,7 @@ function openPath(filePath) {
         return;
       }
       logger.file(`[wireshark] opened ${target}`);
+      eventLogger.event(EVENT_KINDS.FILE_OPEN, 'open with Wireshark', { path: target, app: 'wireshark' });
       resolve({ ok: true });
     });
   });

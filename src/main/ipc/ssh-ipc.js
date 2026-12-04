@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('fs');
-const { IPC } = require('../../shared/constants');
+const { IPC, EVENT_KINDS } = require('../../shared/constants');
 const { Notification, dialog, BrowserWindow } = require('electron');
 const configService = require('../services/ssh-config-service');
 const sshService = require('../services/ssh-service');
@@ -15,6 +15,7 @@ const proxyService = require('../services/proxy-service');
 const quickConnectService = require('../services/ssh-quick-connect-service');
 const itermService = require('../services/iterm-service');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 
 function findHost(alias) {
   if (!alias) return null;
@@ -72,11 +73,26 @@ function registerSshIpc(ipcMain) {
     if (!inTerminal && settingsService.get('sshBuiltinTerminal') === false) {
       // iTerm：不自动输入密码（在 iTerm 里手动输入）。
       logger.file(`[ssh] connect(alias=${host.alias}) -> iTerm: ${command}`);
+      eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh connect', {
+        alias: host.alias,
+        host: host.hostName,
+        port: host.port || 22,
+        user: host.user || '-',
+        target: 'iterm',
+      });
       return sshService.connect(host, { socksProxy });
     }
     // 内置终端：若有存储密码，ssh 提示输入密码时由终端自动注入（见 terminal-service）。
     const secret = credentials.has(host.alias) ? credentials.get(host.alias) : '';
     logger.file(`[ssh] connect(alias=${host.alias}) -> terminal: ${command}${secret ? ' (+password)' : ''}`);
+    eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh connect', {
+      alias: host.alias,
+      host: host.hostName,
+      port: host.port || 22,
+      user: host.user || '-',
+      target: 'terminal',
+      auth: secret ? 'password' : 'key',
+    });
     if (!runInTerminal(command, secret, host.alias)) return { ok: false, error: 'terminal unavailable', command };
     return { ok: true, command };
   });
@@ -105,6 +121,15 @@ function registerSshIpc(ipcMain) {
       `[ssh] open-in-terminal ${host.alias || host.hostName} dir=${dir} ` +
         `auth=${secret ? 'password' : 'key'}: ${command}`
     );
+    eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh connect in new terminal', {
+      alias: host.alias || host.hostName,
+      host: host.hostName,
+      port: host.port || 22,
+      user: host.user || '-',
+      target: 'terminal',
+      dir,
+      auth: secret ? 'password' : 'key',
+    });
     const started = runInNewTerminal(command, secret, host.alias || host.hostName);
     return started
       ? { ok: true, command }

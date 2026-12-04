@@ -132,6 +132,8 @@
   const ANSI = { meta: '\u001b[90m', error: '\u001b[31m', reset: '\u001b[0m' };
 
   const C = window.ShipsConstants || {};
+  // 事件日志的事件类型（与 src/shared/constants.js 的 EVENT_KINDS 一致）。
+  const EVENT_SSH_DISCONNECT = (C.EVENT_KINDS && C.EVENT_KINDS.SSH_DISCONNECT) || 'ssh.disconnect';
   const FONT_DEFAULT = C.TERMINAL_FONT_DEFAULT || 14;
   const FONT_MIN = C.TERMINAL_FONT_MIN || 8;
   const FONT_MAX = C.TERMINAL_FONT_MAX || 64;
@@ -1263,7 +1265,17 @@
     resizeTimer = setTimeout(fitIfNeeded, 150);
   }
 
-    /* 窗口尺寸变化时把「字体大小 / 行高 / 窗口大小」写到控制台与 vessel.log（节流 250ms）。 */
+  /* 上报用户事件（写入事件日志 vessel-events.log，与主日志分离）。 */
+  function reportEvent(kind, message, fields) {
+    try {
+      if (!window.ships || typeof window.ships.event !== 'function') return;
+      window.ships.event(kind, message, fields);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  /* 窗口尺寸变化时把「字体大小 / 行高 / 窗口大小」写到控制台与 vessel.log（节流 250ms）。 */
   function logWindowMetrics() {
     if (!term || !host) return;
     const { width: cellWidth, height: cellHeight } = readCellSize();
@@ -1672,6 +1684,8 @@
     const sshExitMarker = C.SSH_EXIT_MARKER;
     if (sshExitMarker && data.includes(sshExitMarker)) {
       data = data.split(sshExitMarker).join('');
+      // ssh 断开 = 用户事件（写入事件日志 vessel-events.log）。
+      reportEvent(EVENT_SSH_DISCONNECT, 'ssh disconnected', { target: rec.sshTarget || '-' });
       rec.sshTarget = '';
       if (rec === activeRecord) {
         sshTarget = '';

@@ -12,7 +12,8 @@ const path = require('path');
 const sshService = require('./ssh-service');
 const proxyService = require('./proxy-service');
 const logger = require('../utils/logger');
-const { SSH_EXIT_MARKER } = require('../../shared/constants');
+const eventLogger = require('../utils/event-logger');
+const { SSH_EXIT_MARKER, EVENT_KINDS } = require('../../shared/constants');
 
 /* Packaged builds keep the app source inside app.asar, which is an archive — a
    script inside it cannot be executed. build.asarUnpack extracts this file into
@@ -103,6 +104,12 @@ function start(payload, emit) {
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   });
   logger.file(`[terminal] session ${id} start ${cols}x${rows} shell=${shell} python=${python}`);
+  eventLogger.event(EVENT_KINDS.TERMINAL_SESSION_START, 'terminal session started', {
+    session: id,
+    cols,
+    rows,
+    shell,
+  });
 
   const send = (message) => {
     if (emit) emit(Object.assign({ id }, message));
@@ -123,6 +130,11 @@ function start(payload, emit) {
   child.on('close', (code, signal) => {
     sessions.delete(id);
     logger.file(`[terminal] session ${id} closed code=${code} signal=${signal || '-'}`);
+    eventLogger.event(EVENT_KINDS.TERMINAL_SESSION_END, 'terminal session ended', {
+      session: id,
+      code: code === null ? '-' : code,
+      signal: signal || '-',
+    });
     send({ type: 'exit', code, signal });
   });
 

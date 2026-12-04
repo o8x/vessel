@@ -4,29 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const { LOG_DIR, todayLogFile } = require('./paths');
 const { LOG_RETENTION_DAYS } = require('../../shared/constants');
+const { isDebug } = require('./debug-mode');
+const eventLogger = require('./event-logger');
 
-/* 运行模式由「是否打包」决定，无需设置变量：
-   - pnpm start / pnpm dev / `electron .` 等未打包运行 = 开发（调试）模式；
-   - pkg / .app 等安装后运行 = 生产模式。
-   环境变量 / --debug 仅作为手动覆盖（兼容既有用法）。 */
-let packaged = true;
-try {
-  const electron = require('electron');
-  if (electron && electron.app && typeof electron.app.isPackaged === 'boolean') {
-    packaged = electron.app.isPackaged;
-  }
-} catch (err) {
-  /* 非 Electron 环境（离线脚本）按生产模式处理 */
-}
+/* 主日志：**技术细节**日志（SSH 探测过程、代理、错误栈、窗口几何等）。
+   用户及其关联操作的事件（新增 / 删除 / 上传 / 连接 / 终端启动 …）另写事件日志
+   `vessel-events.log`（见 utils/event-logger.js），两者互不掺杂。 */
 
-const DEV_MODE = !packaged;
-const ENV_DEBUG =
-  process.env.VESSEL_DEBUG === '1' || process.env.SHIPS_DEBUG === '1' || process.argv.includes('--debug');
-const debugEnabled = DEV_MODE || ENV_DEBUG;
-
-function isDebug() {
-  return debugEnabled;
-}
+const debugEnabled = isDebug();
 
 // 日志保留天数（可由设置覆盖，默认来自 package.json 的 vessel.logRetentionDays）。
 let retentionDays = LOG_RETENTION_DAYS;
@@ -113,10 +98,11 @@ function error(...args) {
   emit('error', (line) => console.error(line), args);
 }
 
-/* 设置日志保留天数（来自设置 logRetentionDays）。 */
+/* 设置日志保留天数（来自设置 logRetentionDays）：主日志与事件日志共用同一保留期。 */
 function setRetentionDays(days) {
   const value = Number(days);
   if (Number.isFinite(value) && value > 0) retentionDays = value;
+  eventLogger.setRetentionDays(days);
 }
 
 module.exports = {

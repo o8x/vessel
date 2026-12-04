@@ -9,6 +9,8 @@
   const { Icons, el } = window.ShipsUI;
   const i18n = window.ShipsI18n;
   const constants = window.ShipsConstants || {};
+  // 多选逻辑（纯函数）：与 file-selection.test.js 共用同一份实现。
+  const fileSelection = window.ShipsFileSelection;
   const FILE_TYPE_ICONS = constants.FILE_TYPE_ICONS || {};
   const FILE_NAME_ICONS = constants.FILE_NAME_ICONS || {};
   const DEFAULT_FILE_ICON = constants.DEFAULT_FILE_ICON || 'file';
@@ -92,7 +94,6 @@
         deleteFailed: '删除失败：{error}',
         copiedPath: '已复制路径：{path}',
         copiedReference: '已复制引用：{reference}',
-        copiedCell: '已复制：{value}',
         copiedCsv: '已复制 {count} 行到剪贴板',
         cdHistory: '最近访问',
         copyTransfer: '复制传输命令',
@@ -159,7 +160,6 @@
         deleteFailed: 'Delete failed: {error}',
         copiedPath: 'Copied path: {path}',
         copiedReference: 'Copied reference: {reference}',
-        copiedCell: 'Copied: {value}',
         copiedCsv: 'Copied {count} rows as CSV',
         cdHistory: 'Recent',
         copyTransfer: 'Copy transfer command',
@@ -390,11 +390,10 @@
       // 连接就绪前请求的「上传到此处」：连上后再打开系统文件选择窗口
       pendingUpload: false,
       entries: [],
-      // 文件列表多选：selection = 选中的远端路径集合，anchor = Shift 范围选择的锚点
+      // 文件列表多选：selection = 选中的远端文件路径集合（**不含目录**：目录不可选中），
+      // anchor = Shift 范围选择的锚点。
       selection: new Set(),
       anchor: '',
-      // 单元格选择：{ path, key }（key ∈ name / size / perm / time），与整行选择互斥。
-      cellSelection: null,
       // 列表排序：列名（'' = 不排序 / name / size / time）+ 方向；初始值取持久化布局。
       sortKey: layoutData.sortKey || '',
       sortDir: layoutData.sortDir === 'desc' ? 'desc' : 'asc',
@@ -495,13 +494,26 @@
     timeCell.append(el('span', { class: 'fm-head-time-label' }, i18n.t('filesUi.time')));
     attachSort(timeCell, 'time');
 
+    /* 表头「全选」复选框：勾上 = 选中当前目录下全部文件（目录不可选，不计入）。 */
+    const selectAllCheck = el('span', { class: 'fm-check' });
+    selectAllCheck.innerHTML = Icons.check(9);
+    selectAllCheck.addEventListener('click', () => {
+      const next = fileSelection.toggleAll(rowPaths(), state.selection);
+      state.selection = next.selection;
+      state.anchor = next.anchor;
+      applySelectionClasses();
+      listEl.focus();
+    });
+
     listHead.append(
+      el('div', { class: 'fm-head-cell fm-head-check' }, ''),
       el('div', { class: 'fm-head-cell fm-head-icon' }, ''),
       headCell(i18n.t('filesUi.name'), 'fm-head-name', 'name', 'name'),
       headCell(i18n.t('filesUi.size'), 'fm-head-size', 'size', 'size'),
       headCell(i18n.t('filesUi.perm'), 'fm-head-perm', 'perm'),
       timeCell
     );
+    listHead.querySelector('.fm-head-check').appendChild(selectAllCheck);
 
     /* 点击列头循环：升序 → 降序 → 不排序 → 升序…；并持久化到布局文件。 */
     function toggleSort(key) {
@@ -802,9 +814,9 @@
       return dirs.concat(files);
     }
 
-    /* 当前目录下、按显示顺序排列的远端路径（用于多选与范围选择）。 */
+    /* 当前目录下、按显示顺序排列的**文件**远端路径（目录不可选中，不参与选择）。 */
     function rowPaths() {
-      return sortedEntries().map((entry) => joinPath(state.cwd, entry.name));
+      return fileSelection.filePaths(sortedEntries(), (entry) => joinPath(state.cwd, entry.name));
     }
     function selectionPaths() {
       return rowPaths().filter((p) => state.selection.has(p));
@@ -813,21 +825,25 @@
       state.selection = new Set([path]);
       state.anchor = path;
     }
-    function toggleSelect(path) {
-      if (state.selection.has(path)) state.selection.delete(path);
-      else state.selection.add(path);
-      state.anchor = path;
-    }
-    function selectRangeTo(path) {
-      const paths = rowPaths();
-      const i = paths.indexOf(state.anchor);
-      const j = paths.indexOf(path);
-      if (i < 0 || j < 0) {
-        selectOnly(path);
-        return;
-      }
-      const [lo, hi] = i <= j ? [i, j] : [j, i];
-      state.selection = new Set(paths.slice(lo, hi + 1));
+
+    /* 选中一个文件行：
+       - 普通点击 = 只选它（替换当前选择）；
+       - Shift + 点击 = 从锚点连选一段；
+       - Ctrl / Cmd + 点击 = 增删这一条（保留其它已选）；
+       - 点复选框 = 始终按「增删单条」处理（勾上 / 取消勾选）。
+       目录不可选中（目录行不进入选择集合）。 */
+    function applyRowSelection(path, event, fromCheckbox) {
+      const next = fileSelection.apply({
+        paths: rowPaths(),
+        selection: state.selection,
+        anchor: state.anchor,
+        path,
+        shift: Boolean(event && event.shiftKey),
+        meta: Boolean(event && (event.metaKey || event.ctrlKey)),
+        fromCheckbox: Boolean(fromCheckbox),
+      });
+      state.selection = next.selection;
+      state.anchor = next.anchor;
     }
 
     /* 列表第一行 `..`：有上一级目录时显示（根目录除外），点击回到上一级。 */
@@ -835,6 +851,7 @@
       const parent = parentPath(state.cwd);
       if (!parent) return null;
       const row = el('div', { class: 'fm-row fm-row-dir fm-row-parent' });
+      row.appendChild(el('span', { class: 'fm-cell-check' }, ''));
       const icon = el('span', { class: 'fm-cell-icon' });
       icon.innerHTML = Icons.arrowUp(13);
       const name = el('span', { class: 'fm-cell-name' }, '..');
@@ -846,49 +863,25 @@
       return row;
     }
 
-    function cellValue(entry, key) {
-      if (key === 'name') return String((entry && entry.name) || '');
-      if (key === 'size') return formatEntrySize(entry);
-      if (key === 'perm') return formatMode(entry && entry.mode, entry && entry.type);
-      if (key === 'time') return formatTime(entry && entry.mtime);
-      return '';
-    }
-
     /* 只更新选中样式（不重建 DOM，避免单击后 dblclick 因节点被替换而失效）。 */
     function applySelectionClasses() {
       for (const row of listEl.querySelectorAll('.fm-row[data-path]')) {
         const path = row.dataset.path;
-        row.classList.toggle('selected', state.selection.has(path));
-        for (const cell of row.querySelectorAll('[data-cell]')) {
-          const selected = Boolean(
-            state.cellSelection &&
-              state.cellSelection.path === path &&
-              state.cellSelection.key === cell.dataset.cell
-          );
-          cell.classList.toggle('cell-selected', selected);
-        }
+        const selected = state.selection.has(path);
+        row.classList.toggle('selected', selected);
+        const check = row.querySelector('.fm-check');
+        if (check) check.classList.toggle('checked', selected);
       }
+      updateSelectAllState();
     }
 
-    /* 单元格单击复制：延迟 180ms，双击（进入目录 / 打开文件）时取消，避免误复制。 */
-    let cellCopyTimer = null;
-    function clearCellCopyTimer() {
-      if (cellCopyTimer) {
-        clearTimeout(cellCopyTimer);
-        cellCopyTimer = null;
-      }
-    }
-    function copyCellSoon(entry, key) {
-      clearCellCopyTimer();
-      const value = cellValue(entry, key);
-      if (!value) return;
-      cellCopyTimer = setTimeout(() => {
-        cellCopyTimer = null;
-        window.ships.sftp.copyText(value).then((result) => {
-          if (result && result.ok) setStatus(i18n.t('filesUi.copiedCell', { value }));
-          else setStatus(i18n.t('filesUi.copyFailed'), true);
-        });
-      }, 180);
+    /* 表头「全选」复选框：全选 / 全不选当前目录下的文件（目录不可选）。 */
+    function updateSelectAllState() {
+      if (!selectAllCheck) return;
+      const files = rowPaths();
+      const selected = files.filter((path) => state.selection.has(path)).length;
+      selectAllCheck.classList.toggle('checked', files.length > 0 && selected === files.length);
+      selectAllCheck.classList.toggle('indeterminate', selected > 0 && selected < files.length);
     }
 
     /* 双击文本文件：用内置编辑器（新窗口）打开；编辑器窗口随文件管理器销毁而关闭。 */
@@ -924,41 +917,40 @@
         const isDir = entry.type === 'dir';
         const row = el('div', { class: 'fm-row' });
         row.dataset.path = path;
-        if (state.selection.has(path)) row.classList.add('selected');
+        const selected = state.selection.has(path);
+        if (selected) row.classList.add('selected');
+        // 复选框列：**只有文件可勾选**，目录留空占位（目录不可选中）。
+        const checkCell = el('span', { class: 'fm-cell-check' });
+        if (!isDir) {
+          const check = el('span', { class: `fm-check${selected ? ' checked' : ''}` });
+          check.innerHTML = Icons.check(9);
+          checkCell.appendChild(check);
+        }
         const icon = el('span', { class: 'fm-cell-icon' });
-        icon.dataset.cell = 'icon';
         icon.innerHTML = (isDir ? Icons.folder : (Icons[iconFor(entry.name)] || Icons.file))(13);
         const name = el('span', { class: 'fm-cell-name' }, '');
-        name.dataset.cell = 'name';
         name.textContent = entry.name;
         // 目录不显示体积（SFTP 返回的 size 对目录没有意义），权限 / 时间照常显示。
         const size = el('span', { class: 'fm-cell-size' }, formatEntrySize(entry));
-        size.dataset.cell = 'size';
         const time = el('span', { class: 'fm-cell-time' }, formatTime(entry.mtime));
-        time.dataset.cell = 'time';
         const perm = el('span', { class: 'fm-cell-perm' }, formatMode(entry.mode, entry.type));
-        perm.dataset.cell = 'perm';
-        row.append(icon, name, size, perm, time);
+        row.append(checkCell, icon, name, size, perm, time);
         if (isDir) row.classList.add('fm-row-dir');
 
-        // 单击单元格：选中该单元格并把内容复制到剪贴板；点最左侧图标才选中整行。
+        // 单击行：选中该文件（Shift 连选 / Ctrl·Cmd 增删）；点复选框 = 勾选 / 取消勾选。
         row.addEventListener('click', (event) => {
-          const cellNode = event.target && event.target.closest ? event.target.closest('[data-cell]') : null;
-          if (!cellNode) return;
-          const key = cellNode.dataset.cell;
           setStatusPath(path);
-          if (key === 'icon') {
-            clearCellCopyTimer();
-            if (event.shiftKey && state.anchor) selectRangeTo(path);
-            else if (event.metaKey || event.ctrlKey) toggleSelect(path);
-            else selectOnly(path);
-            state.cellSelection = null;
-          } else {
-            state.selection = new Set();
-            state.anchor = path;
-            state.cellSelection = { path, key };
-            copyCellSoon(entry, key);
+          if (isDir) {
+            // 目录不可选中：只更新状态栏路径（进入目录靠双击）。
+            applySelectionClasses();
+            listEl.focus();
+            scrollTreeToSelected();
+            return;
           }
+          const fromCheckbox = Boolean(
+            event.target && event.target.closest ? event.target.closest('.fm-check') : null
+          );
+          applyRowSelection(path, event, fromCheckbox);
           applySelectionClasses();
           // 让列表获得焦点，便于 Cmd/Ctrl+C 复制选中行（见 wrap 的 keydown）。
           listEl.focus();
@@ -970,7 +962,6 @@
         // 下载并在 Finder 中定位；其余 ≤ 20M 的文件用内置编辑器打开；
         // 20M–128M 的文件下载后用 VS Code 打开；其余用系统默认程序（下载 + 定位）。
         row.addEventListener('dblclick', () => {
-          clearCellCopyTimer();
           if (isDir) {
             // 目录还在加载（子项未就绪 / 列表正在刷新）时**不响应双击**，
             // 避免连点导致重复导航 / 跳到未加载完的目录。
@@ -1005,7 +996,6 @@
           // 右键未选中的行：先只选它；已选中的行：保留当前多选。
           // 菜单里的操作对**全部选中文件**生效（paths = 选中集合）。
           if (!state.selection.has(path)) selectOnly(path);
-          state.cellSelection = null;
           setStatusPath(path);
           applySelectionClasses();
           listEl.focus();
@@ -1062,6 +1052,8 @@
         });
         listEl.appendChild(row);
       }
+      // 列表重绘后同步表头「全选」复选框的状态。
+      updateSelectAllState();
     }
 
     /* ------------------------------ navigation ---------------------------- */
@@ -1087,7 +1079,6 @@
       state.entries = result.entries;
       state.selection = new Set();
       state.anchor = '';
-      state.cellSelection = null;
       pathInput.value = result.path;
       setStatusPath(result.path);
       renderTree();
@@ -1182,6 +1173,8 @@
         message: i18n.t('filesUi.deleteConfirm', { count: list.length }),
         confirmLabel: i18n.t('filesUi.deleteConfirmAction'),
         cancelLabel: i18n.t('filesUi.cancel'),
+        confirmIcon: 'trash',
+        cancelIcon: 'x',
         run: () => removeFiles(list),
       });
     }
@@ -1399,7 +1392,6 @@
       state.cwd = state.home;
       state.selection = new Set();
       state.anchor = '';
-      state.cellSelection = null;
       setStatus(i18n.t('filesUi.connected', { target: state.target }), false);
       setStatusPath(state.home);
       pathInput.value = state.home;
@@ -1442,7 +1434,6 @@
       state.entries = [];
       state.selection = new Set();
       state.anchor = '';
-      state.cellSelection = null;
       state.expanded = new Set();
       state.children = new Map();
       state.loading = new Map();
@@ -1617,21 +1608,26 @@
     }
 
     /* 二次确认菜单（破坏性操作，如「删除」）：标题 + 确认 / 取消两项，
-       位置沿用触发它的右键菜单位置。 */
+       位置沿用触发它的右键菜单位置。确认 / 取消各带一个图标
+       （confirmIcon / cancelIcon，如删除 = trash、取消 = x）。 */
     function openConfirmMenu(options) {
       const opts = options || {};
       closeContextMenu();
       const menu = el('div', { class: 'fm-menu fm-confirm-menu' });
       menu.appendChild(el('div', { class: 'fm-menu-title' }, opts.message || ''));
       const ok = el('button', { class: 'fm-menu-item fm-menu-item-danger', type: 'button' });
-      ok.appendChild(el('span', { class: 'term-menu-icon' }));
+      const okIcon = el('span', { class: 'term-menu-icon' });
+      if (opts.confirmIcon && Icons[opts.confirmIcon]) okIcon.innerHTML = Icons[opts.confirmIcon](13);
+      ok.appendChild(okIcon);
       ok.appendChild(el('span', { class: 'term-menu-label' }, opts.confirmLabel || ''));
       ok.addEventListener('click', () => {
         closeContextMenu();
         if (typeof opts.run === 'function') opts.run();
       });
       const cancel = el('button', { class: 'fm-menu-item', type: 'button' });
-      cancel.appendChild(el('span', { class: 'term-menu-icon' }));
+      const cancelIcon = el('span', { class: 'term-menu-icon' });
+      if (opts.cancelIcon && Icons[opts.cancelIcon]) cancelIcon.innerHTML = Icons[opts.cancelIcon](13);
+      cancel.appendChild(cancelIcon);
       cancel.appendChild(el('span', { class: 'term-menu-label' }, opts.cancelLabel || ''));
       cancel.addEventListener('click', () => closeContextMenu());
       menu.append(ok, cancel);

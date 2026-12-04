@@ -15,8 +15,9 @@ const crypto = require('crypto');
 const { app } = require('electron');
 
 const { DATA_DIR } = require('../utils/paths');
-const { FILE_EDITOR_MAX_BYTES, VERSION } = require('../../shared/constants');
+const { FILE_EDITOR_MAX_BYTES, VERSION, EVENT_KINDS } = require('../../shared/constants');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 
 const BIN_DIR = path.join(DATA_DIR, 'bin');
 const SCRIPT_FILE = path.join(BIN_DIR, 'vessel');
@@ -580,7 +581,7 @@ function openTool(key) {
   const tool = findTool(wanted);
   if (!tool) return { code: 404, message: `Unknown command or tool: ${wanted}` };
   require('../tray').openTool(tool.id);
-  logger.file(`[cli] open tool ${tool.id}`);
+  eventLogger.event(EVENT_KINDS.TOOL_CALL, `open tool ${tool.id}`, { tool: tool.id, action: 'open', source: 'cli' });
   return { code: 200, message: `Opened tool: ${tool.id}` };
 }
 
@@ -633,7 +634,7 @@ async function connectSsh(body) {
   const byAlias = sshHosts().find((host) => host.alias === target);
   if (byAlias) {
     const started = await require('../tray').connectHost(byAlias);
-    logger.file(`[cli] ssh connect ${byAlias.alias} started=${started}`);
+    eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh connect', { alias: byAlias.alias, source: 'cli', started });
     if (!started) return { code: 500, message: 'Cannot open a terminal' };
     return { code: 200, message: `Connecting to ${byAlias.alias}` };
   }
@@ -646,7 +647,7 @@ async function connectSsh(body) {
     const existing = sshHosts().find((host) => matchesParsed(host, parsed));
     if (existing) {
       const started = await require('../tray').connectHost(existing);
-      logger.file(`[cli] ssh connect ${existing.alias} started=${started}`);
+      eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh connect', { alias: existing.alias, source: 'cli', started });
       if (!started) return { code: 500, message: 'Cannot open a terminal' };
       return { code: 200, message: `Connecting to ${existing.alias}` };
     }
@@ -661,7 +662,7 @@ async function connectSsh(body) {
   if (!result || !result.ok) {
     return { code: 500, message: `Connect failed: ${(result && result.error) || 'error'}` };
   }
-  logger.file(`[cli] ssh quick-connect ${result.alias} reused=${Boolean(result.reused)}`);
+  eventLogger.event(EVENT_KINDS.SSH_CONNECT, 'ssh quick connect', { alias: result.alias, source: 'cli', reused: Boolean(result.reused) });
   return {
     code: 200,
     message: `Connecting to ${result.alias}${result.reused ? ' (reused)' : ' (quick connect)'}`,
@@ -691,7 +692,7 @@ function openEditor(body) {
       target: '',
     });
     if (!win) return { code: 500, message: 'Cannot open the editor' };
-    logger.file(`[cli] edit new local file ${filePath}`);
+    eventLogger.event(EVENT_KINDS.FILE_CREATE, 'create local file', { path: filePath, source: 'cli' });
     return { code: 200, message: `Opened a new file in Vessel Editor: ${filePath}` };
   }
 
@@ -712,7 +713,7 @@ function openEditor(body) {
     target: '',
   });
   if (!win) return { code: 500, message: 'Cannot open the editor' };
-  logger.file(`[cli] edit local file ${filePath}`);
+  eventLogger.event(EVENT_KINDS.FILE_OPEN, 'open local file', { path: filePath, source: 'cli' });
   return { code: 200, message: `Opened in Vessel Editor: ${filePath}` };
 }
 
@@ -826,7 +827,7 @@ function handle(req, res) {
     }
     if (req.method === 'POST' && route === '/v1/main') {
       require('../window-manager').showMainWindow();
-      logger.file('[cli] open main window');
+      eventLogger.event(EVENT_KINDS.WINDOW_OPEN, 'open main window', { window: 'main', source: 'cli' });
       return send(res, 200, 'Opened Vessel main window\n');
     }
     if (req.method === 'POST' && route === '/v1/restart') {

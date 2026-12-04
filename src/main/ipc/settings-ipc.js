@@ -1,10 +1,11 @@
 'use strict';
 
 const { app, nativeTheme } = require('electron');
-const { IPC } = require('../../shared/constants');
+const { IPC, EVENT_KINDS } = require('../../shared/constants');
 const settings = require('../services/settings-service');
 const { broadcast, applyVibrancy } = require('../window-manager');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 
 function applyLaunchAtLogin(enabled) {
   if (process.platform !== 'darwin') return;
@@ -46,6 +47,10 @@ function registerSettingsIpc(ipcMain) {
     if (!keys || keys.includes('vibrancy')) applyVibrancy(Boolean(data.vibrancy));
     if (!keys || keys.includes('theme')) applyThemeSource(data.theme);
     if (!keys || keys.includes('logRetentionDays')) applyLogSettings(data);
+    // 设置变更 = 用户事件（只记改动的键名，不记具体值）。
+    eventLogger.event(EVENT_KINDS.SETTINGS_CHANGE, 'settings changed', {
+      keys: (keys || []).join(','),
+    });
   });
 
   nativeTheme.on('updated', () => {

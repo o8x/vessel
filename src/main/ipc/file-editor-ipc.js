@@ -7,12 +7,13 @@
 const fs = require('fs');
 const path = require('path');
 const { BrowserWindow, dialog } = require('electron');
-const { IPC, FILE_EDITOR_MAX_BYTES } = require('../../shared/constants');
+const { IPC, FILE_EDITOR_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
 const wm = require('../window-manager');
 const sftp = require('../services/sftp-service');
 const vscode = require('../services/vscode-service');
 const editorBackup = require('../services/editor-backup-service');
 const logger = require('../utils/logger');
+const eventLogger = require('../utils/event-logger');
 
 const RENDERER_DIR = path.join(__dirname, '..', '..', 'renderer');
 
@@ -239,6 +240,7 @@ function saveMarkdownImage(dataUrl, name) {
     const target = sftp.uniqueLocalPath(dir, `${stem}.png`);
     fs.writeFileSync(target, buffer);
     logger.file(`[file-editor] markdown image saved: ${target}`);
+    eventLogger.event(EVENT_KINDS.FILE_CREATE, 'save markdown image', { path: target });
     return { ok: true, path: target };
   } catch (err) {
     logger.error(`[file-editor] save image failed: ${err.message}`);
@@ -295,6 +297,7 @@ function registerFileEditorIpc(ipcMain) {
     });
     if (!win) return { ok: false, error: 'open-failed' };
     logger.file(`[file-editor] local file created: ${filePath}`);
+    eventLogger.event(EVENT_KINDS.FILE_CREATE, 'create local file', { path: filePath });
     return { ok: true, path: filePath };
   });
 
@@ -342,6 +345,7 @@ function registerFileEditorIpc(ipcMain) {
       name: path.basename(filePath),
     });
     logger.file(`[file-editor] opened local file: ${filePath}`);
+    eventLogger.event(EVENT_KINDS.FILE_OPEN, 'open local file', { path: filePath });
     return { ok: true, path: filePath, name: path.basename(filePath) };
   });
 
