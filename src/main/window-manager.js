@@ -348,6 +348,8 @@ function saveTerminalGeometry(win) {
   if (!isTerminalWindow(win) || win.isMaximized() || win.isFullScreen()) return;
   // 悬浮球模式下的尺寸 / 位置不入记忆（否则会把球的大小记进 terminal-window.json）。
   if (win.__ballActive) return;
+  // 全屏切换动画期间的临时几何也不入记忆。
+  if (win.__fullScreenSwitching) return;
   // 自定义「双击标题栏缩到最小尺寸」期间的尺寸也不入记忆：恢复后仍是用户原来的尺寸。
   if (win.__customZoom) return;
   // 设置写回自带 suppress 保护（避免程序化 setSize 触发回写循环），
@@ -411,6 +413,22 @@ function toggleTerminalZoom(win) {
   return { ok: true, zoomed: true };
 }
 
+/* 绿灯：与其它程序一致的原生全屏切换（进入 / 退出 macOS 全屏）。 */
+function toggleTerminalFullscreen(win) {
+  if (!isTerminalWindow(win) || win.isDestroyed()) return { ok: false };
+  if (isBallMode(win)) return { ok: false };
+  // 切换动画期间临时几何不写入记忆；事件到达或兜底计时器结束后恢复。
+  if (win.__fullScreenSwitchTimer) clearTimeout(win.__fullScreenSwitchTimer);
+  win.__fullScreenSwitching = true;
+  win.__fullScreenSwitchTimer = setTimeout(() => {
+    win.__fullScreenSwitchTimer = null;
+    win.__fullScreenSwitching = false;
+  }, 1500);
+  const next = !win.isFullScreen();
+  win.setFullScreen(next);
+  return { ok: true, fullscreen: next };
+}
+
 /* 双击切换最小尺寸 / 还原的动画期间忽略用户缩放判定（原生 setBounds 动画也会触发 resize 事件）。 */
 function markZoomAnimating(win) {
   if (win.__zoomAnimTimer) clearTimeout(win.__zoomAnimTimer);
@@ -424,7 +442,7 @@ function markZoomAnimating(win) {
 /* 自定义标题栏拖动（无边框窗口不再使用 -webkit-app-region: drag，否则收不到双击事件）：
    渲染层 pointerdown 时开始，主进程按屏幕光标位移实时 setPosition；pointerup 时结束。 */
 function startTerminalDrag(win) {
-  if (!isTerminalWindow(win) || win.isDestroyed()) return { ok: false };
+  if (!isTerminalWindow(win) || win.isDestroyed() || win.isFullScreen()) return { ok: false };
   stopTerminalDrag(win);
   // 安全兜底：窗口失焦 / 被隐藏时立刻停止，避免渲染层漏发 drag-stop 后窗口一直跟随光标。
   const stopOnBlur = () => stopTerminalDrag(win);
@@ -1380,7 +1398,7 @@ function openTerminalWindow(options) {
     resizable: true,
     minimizable: true,
     maximizable: true,
-    fullscreenable: false,
+    fullscreenable: true,
     alwaysOnTop: false,
     webPreferences: {
       preload: path.join(PRELOAD_DIR, 'main-preload.js'),
@@ -1460,10 +1478,25 @@ function openTerminalWindow(options) {
     clearBallTimer(win);
     win.__ballTimer = setTimeout(() => {
       win.__ballTimer = null;
-      if (win.isDestroyed() || win.isFocused() || win.__suppressBall) return;
+      if (win.isDestroyed() || win.isFocused() || win.__suppressBall || win.isFullScreen()) return;
       // 切 Space 也会触发 blur：若当前 Space 已变，保持终端窗口原样，不缩成球。
       shrinkTerminalToBall(win);
     }, terminalBallDelayMs());
+  });
+  win.on('enter-full-screen', () => {
+    if (win.__fullScreenSwitchTimer) clearTimeout(win.__fullScreenSwitchTimer);
+    win.__fullScreenSwitchTimer = null;
+    win.__fullScreenSwitching = false;
+    if (!win.isDestroyed()) win.webContents.send(IPC.TERMINAL_FULLSCREEN, { fullscreen: true });
+  });
+  win.on('leave-full-screen', () => {
+    if (win.__fullScreenSwitchTimer) clearTimeout(win.__fullScreenSwitchTimer);
+    win.__fullScreenSwitchTimer = null;
+    win.__fullScreenSwitching = false;
+    if (!win.isDestroyed()) {
+      win.webContents.send(IPC.TERMINAL_FULLSCREEN, { fullscreen: false });
+      scheduleTerminalGeometrySave(win);
+    }
   });
   win.on('resize', () => scheduleTerminalGeometrySave(win));
   win.on('move', () => {
@@ -1513,6 +1546,8 @@ function openTerminalWindow(options) {
     if (ballDragTimer) stopBallDrag();
     if (win.__focusPinTimer) clearTimeout(win.__focusPinTimer);
     win.__focusPinTimer = null;
+    if (win.__fullScreenSwitchTimer) clearTimeout(win.__fullScreenSwitchTimer);
+    win.__fullScreenSwitchTimer = null;
     win.__skipFocusPin = false;
   });
   return win;
@@ -2627,6 +2662,7 @@ module.exports = {
   requestTerminalSnap,
   ensureTerminalContentSize,
   toggleTerminalZoom,
+  toggleTerminalFullscreen,
   startTerminalDrag,
   stopTerminalDrag,
   terminalCloseAction,

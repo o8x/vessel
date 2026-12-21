@@ -148,7 +148,7 @@
 | `terminal:destroy` | — | `{ ok }` | 会话结束后销毁终端窗口（渲染层在 shell `exit` 时调用）：**始终销毁，不受「关闭按钮行为=隐藏」影响**；只接受来自终端窗口本身的请求 |
 | `terminal:snap-size` | `{ width?, height? }` | `{ ok, size?, deferred? }` | 渲染层按**实测余量**请求把窗口收到「整行 / 整列」：**拖动期间只挂起**（`deferred: true`），松手后由渲染层重新测量再对齐；偏差 > 60px 视为状态异常、不做。只接受来自终端窗口本身的请求 |
 | `terminal:ensure-size` | `{ width, height }` | `{ ok, width?, height? }` | 打开内嵌文件面板时把本窗口**只放大不缩小**到至少给定内容尺寸（首次无布局记录时用，见 §3.8-10）；受屏幕工作区限制，不写回几何记忆；只接受来自终端窗口本身的请求 |
-| `window:control` | `{ action: 'close' \| 'minimize' \| 'zoom' }` | `{ ok, action }` | 终端窗口自绘小红绿灯的窗口控制：只作用于**发起请求的那个窗口**（`BrowserWindow.fromWebContents(event.sender)`），未知 action 返回 `{ ok: false }`；`close` 在终端窗口上按「关闭按钮行为」收缩成悬浮球或销毁（见 §3.8-9） |
+| `window:control` | `{ action: 'close' \| 'minimize' \| 'fullscreen' \| 'zoom' }` | `{ ok, action }` | 自绘小红绿灯的窗口控制：只作用于**发起请求的那个窗口**（`BrowserWindow.fromWebContents(event.sender)`），未知 action 返回 `{ ok: false }`；`close` 在终端窗口上按「关闭按钮行为」收缩成悬浮球或销毁（见 §3.8-9）；终端窗口的 `fullscreen`（及兼容的旧 `zoom`）调用 `toggleTerminalFullscreen` 做原生全屏切换（悬浮球模式下不生效），游戏窗口的 `fullscreen` / `zoom` 也切全屏，其它窗口 `zoom` 为最大化 / 还原；终端 / 游戏返回 `fullscreen` 布尔值 |
 | `window:show-main` | — | `{ ok }` | 终端右键菜单「显示主界面」：`showMainWindow()` 显示 / 带到前台主面板（主窗口已无全局快捷键，见 §3.8-8） |
 | `window:list-open` | — | `[{ id, type, title }]` | 设置 → 窗口管理：列出当前已打开的可管理窗口；`type` ∈ `main` / `terminal` / `file` / `editor` / `game`（编辑器 `title` 为文件名） |
 | `window:activate` | `{ id }` | `{ ok }` | 激活指定窗口：最小化的先还原，再 `show()` + `focus()` + `moveTop()` |
@@ -213,6 +213,7 @@
 | `terminal:exit` | `{ id, type: 'exit', code, signal }` 或 `{ id, type: 'error', message }` | 会话结束 / 启动失败 |
 | `terminal:session` | `{ id, type: 'session', ssh, target, busy }` | 本应用发起 SSH 连接后推送一次：`ssh` / `target` 为目标别名（供文件按钮与文件面板连接用），`busy` 恒为 `false`（保留字段）；**不再通过后台 `ps` 轮询检测**，手动敲入的 `ssh …` 不会触发；只发给对应终端窗口 |
 | `terminal:ball` | `{ active, size, phase, duration, scaleX, scaleY }` | 悬浮球状态（见 §3.8-12）：`phase` ∈ `enter`（终端按缩放缩小）/ `settle`（切球或切终端）/ `grow`（终端从球 scale 放大）；`size` 球边长、`scaleX/scaleY` 起止缩放、`duration` 过渡时长。只发给对应终端窗口 |
+| `terminal:fullscreen` | `{ fullscreen: boolean }` | 终端窗口进入 / 退出原生全屏时通知渲染层切换 `#term-shell.term-fullscreen`（去掉圆角与描边铺满屏幕）；只发给对应终端窗口 |
 | `terminal:ball-pin` | `{ value: boolean }` | `{ ok, value }` | 头栏「固定」按钮：设置该终端窗口是否**失焦不缩球**（`win.__ballPin`，仅当前窗口、不持久）；只接受来自该终端窗口本身的请求 |
 | `terminal:ball-suppress` | `{ value: boolean }` | `{ ok, value }` | 临时抑制该终端窗口失焦缩球（`win.__suppressBall`，仅当前窗口、不持久、不改动「固定」状态）：终端内「快速连接」弹窗打开时置 `true`、关闭时置 `false`；恢复时**不主动缩球**（下次失焦再按正常逻辑处理）；只接受来自该终端窗口本身的请求 |
 | `terminal:set-active-session` | `{ id }` | `{ ok, id }` | 分屏时告诉主进程「当前聚焦的终端会话」：之后 SSH 注入等落到该会话（`sessionByOwner`）；`id` 必须是仍在运行的终端会话，否则 `{ ok:false }`；只接受来自终端窗口本身的请求 |

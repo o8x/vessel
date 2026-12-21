@@ -14,7 +14,7 @@ const {
   getSettingsWindow,
   getTerminalWindow,
   isTerminalWindow,
-  toggleTerminalZoom,
+  toggleTerminalFullscreen,
   openTerminalWindow,
   terminalCloseAction,
   destroyTerminalWindow,
@@ -51,13 +51,16 @@ function registerWindowIpc(ipcMain) {
       win.minimize();
       return { ok: true, action };
     }
+    // 绿灯（终端 / 游戏）：与其它程序一致的原生全屏切换；终端窗口的旧 `zoom` 调用也走全屏。
+    if (isTerminalWindow(win) && (action === 'fullscreen' || action === 'zoom')) {
+      const result = toggleTerminalFullscreen(win);
+      return { ok: Boolean(result && result.ok), action, fullscreen: Boolean(result && result.fullscreen) };
+    }
     if (action === 'fullscreen' || (action === 'zoom' && isGameWindow(win))) {
       win.setFullScreen(!win.isFullScreen());
       return { ok: true, action, fullscreen: win.isFullScreen() };
     }
     if (action === 'zoom') {
-      // 终端窗口：绿灯与双击标题栏一致，在最小尺寸与之前几何之间切换。
-      if (isTerminalWindow(win)) return toggleTerminalZoom(win);
       if (win.isMaximized()) win.unmaximize();
       else win.maximize();
       return { ok: true, action };

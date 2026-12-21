@@ -98,6 +98,7 @@ const api = {
     onExit: (cb) => on(IPC.TERMINAL_EXIT, cb),
     onSession: (cb) => on(IPC.TERMINAL_SESSION, cb),
     onBall: (cb) => on(IPC.TERMINAL_BALL, cb),
+    onFullscreen: (cb) => on(IPC.TERMINAL_FULLSCREEN, cb),
     ballDrag: (payload) => ipcRenderer.send(IPC.TERMINAL_BALL_DRAG, payload),
     restoreBall: () => ipcRenderer.invoke(IPC.TERMINAL_BALL_RESTORE),
     setBallPin: (value) => ipcRenderer.invoke(IPC.TERMINAL_BALL_PIN, { value }),

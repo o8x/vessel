@@ -3034,7 +3034,7 @@
   // 终端窗口禁用「最小化」（关闭按钮在「隐藏」配置下已改为缩成悬浮球）。
   lightMinimize.classList.add('traffic-disabled');
   lightMinimize.setAttribute('aria-disabled', 'true');
-  lightZoom.addEventListener('click', () => window.ships.terminal.toggleZoom());
+  lightZoom.addEventListener('click', () => window.ships.windowControl('fullscreen'));
 
   /* 自定义标题栏拖动 + 双击缩放：无边框窗口不再使用 -webkit-app-region: drag（否则收不到双击）。
      拖动由主进程按屏幕光标位移移动窗口；双击在「最小尺寸 ↔ 之前几何」之间切换。 */
@@ -3419,6 +3419,12 @@
     ballEl.addEventListener('pointercancel', endDrag);
   }
 
+  const offFullscreen = window.ships.terminal.onFullscreen((payload) => {
+    const active = Boolean(payload && payload.fullscreen);
+    document.documentElement.dataset.fullscreen = active ? 'on' : 'off';
+    if (shellEl) shellEl.classList.toggle('term-fullscreen', active);
+  });
+
   window.ships.terminal.onBall((payload) => {
     const active = Boolean(payload && payload.active);
     const phase = (payload && payload.phase) || 'settle';
@@ -3466,6 +3472,7 @@
     if (filesApi) filesApi.closeConnection();
     if (offRecalibrate) offRecalibrate();
     if (offDragActive) offDragActive();
+    if (offFullscreen) offFullscreen();
     captureGlobals(activeRecord);
     for (const rec of paneRecords) {
       if (rec.sessionId) window.ships.terminal.kill(rec.sessionId);
