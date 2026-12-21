@@ -222,6 +222,8 @@ function markTerminalResizing(win) {
 function requestTerminalSnap(win, payload) {
   if (!isTerminalWindow(win) || win.isMaximized() || win.isFullScreen()) return { ok: false };
   if (isBallMode(win)) return { ok: false }; // 悬浮球动画期间不整格对齐
+  // 双击标题栏切到最小尺寸 / 还原期间保持目标几何精确，不被整格对齐改动。
+  if (win.__customZoom) return { ok: false };
   const [currentWidth, currentHeight] = win.getContentSize();
   const minWidth = Math.round(win.getMinimumSize()[0]) || 0;
   const minHeight = Math.round(win.getMinimumSize()[1]) || 0;
@@ -346,7 +348,7 @@ function saveTerminalGeometry(win) {
   if (!isTerminalWindow(win) || win.isMaximized() || win.isFullScreen()) return;
   // 悬浮球模式下的尺寸 / 位置不入记忆（否则会把球的大小记进 terminal-window.json）。
   if (win.__ballActive) return;
-  // 自定义「双击标题栏放大」期间的尺寸也不入记忆：恢复后仍是用户原来的尺寸。
+  // 自定义「双击标题栏缩到最小尺寸」期间的尺寸也不入记忆：恢复后仍是用户原来的尺寸。
   if (win.__customZoom) return;
   // 设置写回自带 suppress 保护（避免程序化 setSize 触发回写循环），
   // 几何记忆不受影响：位置 / 尺寸总是记窗口此刻的真实值（多窗口共用一份记忆，最后动的那扇为准）。
@@ -362,13 +364,18 @@ function saveTerminalGeometry(win) {
   writeJson(TERMINAL_WINDOW_FILE, terminalState);
 }
 
-/* 双击标题栏：在「默认 1024×768」与「之前的大小 / 位置」之间切换。
-   首次双击保存当前几何（可能是用户手动改过的尺寸）再放大到默认尺寸；
-   再次双击恢复保存的几何。放大期间不写入几何记忆 / 设置，恢复后才保存。 */
+/* 双击标题栏：在「窗口最小尺寸（minWidth × minHeight）」与「当前的大小 / 位置」之间切换。
+   首次双击保存当前几何（可能是用户手动改过的尺寸）再缩到最小尺寸；
+   再次双击恢复保存的几何。缩到最小尺寸期间不写入几何记忆 / 设置，恢复后才保存。 */
 function toggleTerminalZoom(win) {
   if (!isTerminalWindow(win) || win.isDestroyed() || win.isFullScreen()) return { ok: false };
   if (isBallMode(win)) return { ok: false };
-  const min = { width: TERMINAL_WINDOW.minWidth, height: TERMINAL_WINDOW.minHeight };
+  // 取窗口实际生效的最小尺寸（由 TERMINAL_WINDOW.minWidth/minHeight 设定），读不到时回退到配置值。
+  const [rawMinWidth, rawMinHeight] = win.getMinimumSize();
+  const min = {
+    width: Math.round(rawMinWidth) || TERMINAL_WINDOW.minWidth,
+    height: Math.round(rawMinHeight) || TERMINAL_WINDOW.minHeight,
+  };
   let display;
   try {
     display = screen.getDisplayMatching(win.getBounds());
@@ -386,13 +393,13 @@ function toggleTerminalZoom(win) {
     return { ok: true, zoomed: false };
   }
   const prev = win.getBounds();
-  // 以当前窗口的右上角为基准放大：右边 / 上边保持不动，不把窗口移到屏幕中心；
+  // 以当前窗口的右上角为基准缩到最小尺寸：右边 / 上边保持不动，不把窗口移到屏幕中心；
   // 仅在超出屏幕工作区时夹回，保证仍可见。
   const area = (display && display.workArea) || { x: 0, y: 0, width: prev.width, height: prev.height };
-  const width = Math.min(TERMINAL_WINDOW.width, area.width);
-  const height = Math.min(TERMINAL_WINDOW.height, area.height);
-  // 当前窗口已经比目标尺寸大（任一方向）时不做任何操作，避免「放大」反而缩小。
-  if (prev.width > width || prev.height > height) {
+  const width = Math.min(min.width, area.width);
+  const height = Math.min(min.height, area.height);
+  // 当前窗口已经是最小尺寸（两个方向都不大于目标）时不做任何操作。
+  if (prev.width <= width && prev.height <= height) {
     return { ok: true, zoomed: false, skipped: true };
   }
   win.__customZoomPrev = Object.assign({}, prev);
@@ -404,7 +411,7 @@ function toggleTerminalZoom(win) {
   return { ok: true, zoomed: true };
 }
 
-/* 双击放大 / 还原的动画期间忽略用户缩放判定（原生 setBounds 动画也会触发 resize 事件）。 */
+/* 双击切换最小尺寸 / 还原的动画期间忽略用户缩放判定（原生 setBounds 动画也会触发 resize 事件）。 */
 function markZoomAnimating(win) {
   if (win.__zoomAnimTimer) clearTimeout(win.__zoomAnimTimer);
   win.__zoomAnimating = true;
@@ -1465,7 +1472,7 @@ function openTerminalWindow(options) {
   });
   // 只用来标记「正在拖动」：不拦截、不改尺寸，松手后再执行挂起的对齐请求
   win.on('will-resize', () => {
-    // 用户在放大态下手动改尺寸：视为新的普通尺寸，退出双击放大态并按新尺寸记录。
+    // 用户在最小化态下手动改尺寸：视为新的普通尺寸，退出双击切换态并按新尺寸记录。
     if (win.__customZoom && !win.__zoomAnimating) {
       win.__customZoom = false;
       win.__customZoomPrev = null;

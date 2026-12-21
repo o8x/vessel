@@ -195,7 +195,7 @@ function registerTerminalIpc(ipcMain) {
     return wm.ensureTerminalContentSize(wm.getTerminalWindowForWebContents(event.sender.id), payload || {});
   });
 
-  /* 双击标题栏：默认尺寸 ↔ 之前的几何。 */
+  /* 双击标题栏：最小尺寸 ↔ 之前的几何。 */
   ipcMain.handle(IPC.TERMINAL_TOGGLE_ZOOM, (event) => {
     if (!isOverlaySender(event)) return { ok: false };
     return wm.toggleTerminalZoom(wm.getTerminalWindowForWebContents(event.sender.id));

@@ -3036,8 +3036,8 @@
   lightMinimize.setAttribute('aria-disabled', 'true');
   lightZoom.addEventListener('click', () => window.ships.terminal.toggleZoom());
 
-  /* 自定义标题栏拖动 + 双击放大：无边框窗口不再使用 -webkit-app-region: drag（否则收不到双击）。
-     拖动由主进程按屏幕光标位移移动窗口；双击在「默认尺寸 ↔ 之前几何」之间切换。 */
+  /* 自定义标题栏拖动 + 双击缩放：无边框窗口不再使用 -webkit-app-region: drag（否则收不到双击）。
+     拖动由主进程按屏幕光标位移移动窗口；双击在「最小尺寸 ↔ 之前几何」之间切换。 */
   const headerEl = document.getElementById('term-header');
   let headerDown = null;
   let headerDragging = false;
