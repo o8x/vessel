@@ -2836,32 +2836,53 @@ body.file-window .fm-tree-row {
   color: var(--color-fg-muted);
 }
 
-/* --------------------------- 终端查找悬浮窗 --------------------------- */
+/* --------------------------- 终端查找悬浮窗 ---------------------------
+   与编辑器查找面板同款：悬浮在标题栏下方右上角（宽 400px，不占整行），
+   输入框独立占满左侧剩余宽度，计数 / 选项 / 操作按钮固定右对齐。 */
 .term-search {
   position: fixed;
-  left: 0;
-  right: 0;
+  right: 10px;
   z-index: 125;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-bottom: 1px solid var(--color-border-strong);
-  background: var(--color-surface-3);
+  gap: 4px;
+  width: 400px;
+  max-width: calc(100vw - 20px);
+  padding: 5px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
   box-shadow: var(--shadow-popover);
 }
 .term-search-input {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  width: auto;
   min-width: 0;
-  height: 24px;
-  padding: 1px 8px;
-  font-size: 12px;
-  line-height: 22px;
+  height: 22px;
+  padding: 1px 6px;
+  border-radius: var(--radius-control-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-control);
+  color: var(--color-fg);
+  font-size: 11px;
+  line-height: 18px;
   resize: none;
   overflow-y: hidden;
 }
+.term-search-input:focus {
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+}
 .term-search-input--multiline {
   overflow-y: auto;
+}
+.term-search-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 .term-search-opt {
   display: inline-flex;
@@ -2887,9 +2908,9 @@ body.file-window .fm-tree-row {
 }
 .term-search-count {
   flex: 0 0 auto;
-  width: 12ch;
+  min-width: 44px;
   white-space: nowrap;
-  text-align: center;
+  text-align: right;
   font-size: 11px;
   color: var(--color-fg-muted);
   font-variant-numeric: tabular-nums;
@@ -2913,8 +2934,8 @@ body.file-window .fm-tree-row {
 }
 .term-search-close {
   flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 /* 快速连接报错：输入框红色边框闪烁（不额外显示错误文字行）。 */
 @keyframes ssh-quick-flash {

@@ -2179,7 +2179,8 @@
     if (!searchPanelEl) return;
     const headerEl = document.getElementById('term-header');
     const top = headerEl ? headerEl.getBoundingClientRect().bottom : 0;
-    searchPanelEl.style.top = `${Math.max(0, top)}px`;
+    // 悬浮在标题栏下方右上角，与编辑器查找面板一致留 8px 顶部边距。
+    searchPanelEl.style.top = `${Math.max(0, top + 8)}px`;
   }
 
   function closeSearchPanel(restoreFocus) {
@@ -2250,9 +2251,11 @@
       type: 'button',
       'data-tip': i18n.t('terminalWin.searchClose'),
     });
-    closeBtn.innerHTML = Icons.x(12);
+    closeBtn.innerHTML = Icons.x(14);
 
-    pop.append(input, multilineBtn, caseBtn, wholeWordBtn, count, prevBtn, nextBtn, closeBtn);
+    const actions = el('div', { class: 'term-search-actions' });
+    actions.append(multilineBtn, caseBtn, wholeWordBtn, prevBtn, nextBtn, closeBtn);
+    pop.append(input, count, actions);
 
     const syncInputMode = () => {
       input.classList.toggle('term-search-input--multiline', searchMultiline);
@@ -2261,9 +2264,9 @@
     };
     const autoGrowSearchInput = () => {
       if (!searchMultiline) return;
-      input.style.height = '24px';
-      const max = 24 * 4;
-      input.style.height = `${Math.min(max, Math.max(24, input.scrollHeight))}px`;
+      input.style.height = '22px';
+      const max = 22 * 4;
+      input.style.height = `${Math.min(max, Math.max(22, input.scrollHeight))}px`;
     };
     const toggleOpt = (btn) => {
       if (btn === multilineBtn) {
