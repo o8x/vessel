@@ -209,11 +209,35 @@ function connectMenuItem() {
   return { label: label('连接到服务器', 'Connect to Server'), submenu: buildSshSubmenu() };
 }
 
+/* 打开编辑器：新建本地草稿文件（下载目录下的 scratch-<时间戳>.txt）并用独立的无归属编辑器窗口打开。 */
+function openEditor() {
+  const wm = require('./window-manager');
+  const sftp = require('./services/sftp-service');
+  try {
+    const file = sftp.createScratchFile();
+    const win = wm.openStandaloneFileEditor({
+      local: true,
+      path: file.path,
+      name: file.name,
+      target: '',
+    });
+    if (!win) {
+      logger.warn('[tray] open editor failed: editor window unavailable');
+      return;
+    }
+    logger.file(`[tray] local file created: ${file.path}`);
+    eventLogger.event(EVENT_KINDS.FILE_CREATE, 'create local file', { path: file.path });
+  } catch (err) {
+    logger.error(`[tray] open editor failed: ${err.message}`);
+  }
+}
+
 function buildMenuTemplate() {
   const wm = require('./window-manager');
   const template = [
     { label: label('主界面', 'Main Window'), click: () => wm.showMainWindow() },
     { label: label('打开终端', 'Open Terminal'), click: () => wm.openTerminalWindow() },
+    { label: label('打开编辑器', 'Open Editor'), click: () => openEditor() },
     { label: label('打开文件管理', 'Open File Manager'), click: () => wm.openFileWindow() },
     { label: label('打开文件传输', 'Open File Transfer'), click: () => wm.openTransferWindow() },
   ];
@@ -269,4 +293,4 @@ function createTray({ onLeftClick }) {
   return tray;
 }
 
-module.exports = { createTray, setTools, getAllTools, openTool, connectHost, buildMenuTemplate, restartApp };
+module.exports = { createTray, setTools, getAllTools, openTool, openEditor, connectHost, buildMenuTemplate, restartApp };

@@ -499,6 +499,15 @@ function download(id, remotePath, onProgress) {
   });
 }
 
+/* 新建空的本地草稿文件（scratch-<时间戳>.txt，落在设置里的下载目录，重名自动加序号）。
+   供终端内联命令 `\v edit`、CLI `vessel edit` 与托盘「打开编辑器」共用。 */
+function createScratchFile() {
+  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+  const filePath = uniqueLocalPath(downloadDir(), `scratch-${stamp}.txt`);
+  fs.writeFileSync(filePath, '', 'utf8');
+  return { path: filePath, name: path.basename(filePath) };
+}
+
 /* 编辑器「下载到本地」/「从 VS Code 打开」：把当前编辑内容写成本地文件（下载目录，
    重名自动加 ` (n)`），不依赖远端下载。 */
 function saveLocalText(name, content) {
@@ -969,6 +978,7 @@ module.exports = {
   uploadTree,
   remove,
   transferCommand,
+  createScratchFile,
   saveLocalText,
   reference,
   readText,
