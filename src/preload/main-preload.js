@@ -140,6 +140,7 @@ const api = {
     newLocal: () => ipcRenderer.invoke(IPC.FILE_EDITOR_NEW_LOCAL),
     info: () => ipcRenderer.invoke(IPC.FILE_EDITOR_INFO),
     read: () => ipcRenderer.invoke(IPC.FILE_EDITOR_READ),
+    readBytes: () => ipcRenderer.invoke(IPC.FILE_EDITOR_READ_BYTES),
     save: (content) => ipcRenderer.invoke(IPC.FILE_EDITOR_SAVE, { content }),
     saveAs: (path, content) => ipcRenderer.invoke(IPC.FILE_EDITOR_SAVE_AS, { path, content }),
     openVSCode: (payload) => ipcRenderer.invoke(IPC.FILE_EDITOR_OPEN_VSCODE, payload),
@@ -153,6 +154,8 @@ const api = {
     clearBackups: () => ipcRenderer.invoke(IPC.FILE_EDITOR_BACKUP_CLEAR),
     renderImage: (html, options) => ipcRenderer.invoke(IPC.FILE_EDITOR_RENDER_IMAGE, { html, options }),
     saveImage: (dataUrl, name) => ipcRenderer.invoke(IPC.FILE_EDITOR_SAVE_IMAGE, { dataUrl, name }),
+    copyText: (text) => ipcRenderer.invoke(IPC.FILE_EDITOR_COPY_TEXT, { text }),
+    pasteText: () => ipcRenderer.invoke(IPC.FILE_EDITOR_PASTE_TEXT),
     // 远端文件读取进度（主进程 → 渲染层事件）：{ transferred, total }
     onProgress: (cb) => on(IPC.FILE_EDITOR_PROGRESS, cb),
   },

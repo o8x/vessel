@@ -3279,7 +3279,7 @@ body.editor-window {
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 2px 8px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
   overflow-x: auto;
@@ -3323,15 +3323,24 @@ body.editor-window {
 .editor-toolbar-spacer {
   flex: 1 1 auto;
 }
-/* 查找 / 替换面板：停靠在工具栏下方，两行（查找 / 替换），布局接近 Word 的查找替换。 */
+/* 查找 / 替换面板：类似 VS Code 的悬浮控件，固定在编辑区右上角（不占整行宽度、不挤压正文），
+   两行（查找 / 替换）紧凑布局；顶部避让窗口标题栏 + 工具栏并留出边距。 */
 .editor-find {
+  position: absolute;
+  top: 69px;
+  right: 10px;
+  z-index: 15;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  flex: 0 0 auto;
-  gap: 6px;
-  padding: 8px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface-2);
+  gap: 2px;
+  width: 400px;
+  max-width: calc(100vw - 20px);
+  padding: 5px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-popover);
 }
 .editor-find[hidden] {
   display: none;
@@ -3339,54 +3348,66 @@ body.editor-window {
 .editor-find-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
-.editor-find-label {
-  flex: 0 0 52px;
-  font-size: 12px;
-  color: var(--color-fg-muted);
-  white-space: nowrap;
-}
+/* 输入框独立成框并占满左侧剩余宽度；计数与按钮固定右对齐。 */
 .editor-find-input {
-  flex: 1 1 160px;
-  min-width: 120px;
-  height: 26px;
-  padding: 0 8px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
   border-radius: var(--radius-control-sm);
   border: 1px solid var(--color-border);
   background: var(--color-control);
   color: var(--color-fg);
-  font-size: 12px;
+  font-size: 11px;
 }
 .editor-find-input:focus {
   outline: none;
   border-color: var(--color-accent);
   box-shadow: var(--focus-ring);
 }
+.editor-find-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
 .editor-find-count {
   flex: 0 0 auto;
-  min-width: 56px;
+  min-width: 44px;
   text-align: right;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--color-fg-muted);
+}
+.editor-find-count:empty {
+  display: none;
 }
 .editor-find-count.is-error {
   color: var(--color-danger);
 }
 .editor-find-btn {
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
-  font-size: 12px;
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
   font-family: var(--font-mono);
 }
 .editor-find-toggle[aria-pressed='true'] {
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
-.editor-find-row .editor-btn {
-  height: 26px;
+.editor-find-hex {
+  width: auto;
+  min-width: 30px;
+  padding: 0 4px;
+}
+.editor-find-actions .editor-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
 }
 /* 查找命中高亮：全部命中弱底色，当前命中强底色。 */
 .cm-find-match {
@@ -3396,6 +3417,7 @@ body.editor-window {
   background: color-mix(in srgb, var(--color-accent) 46%, transparent);
 }
 .editor-host {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -3405,6 +3427,138 @@ body.editor-window {
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
+}
+/* Hex 视图开启时隐藏文本编辑器，由 #ed-hex 占满同一区域。 */
+.editor-host.is-hex > .CodeMirror {
+  display: none;
+}
+.editor-hex-view {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-3) transparent;
+}
+.editor-hex-view[hidden] {
+  display: none;
+}
+.editor-hex-content {
+  position: relative;
+  min-width: 100%;
+}
+.editor-hex-row {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 0 14px 0 12px;
+  white-space: pre;
+}
+.editor-hex-offset {
+  flex: 0 0 auto;
+  margin-right: 1.5ch;
+  color: var(--color-fg-muted);
+  user-select: none;
+}
+.editor-hex-bytes {
+  display: flex;
+  flex: 0 0 auto;
+}
+.editor-hex-byte {
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  width: 2ch;
+  padding-right: 0.5ch;
+  text-align: center;
+  border-radius: 2px;
+}
+/* 第 8 字节后空 1 格（其余字节之间空半格）。 */
+.editor-hex-byte.is-group-end {
+  padding-right: 1ch;
+}
+.editor-hex-ascii {
+  display: flex;
+  flex: 0 0 auto;
+  margin-left: 1.5ch;
+}
+.editor-hex-char {
+  flex: 0 0 auto;
+  width: 1ch;
+  text-align: center;
+  border-radius: 2px;
+}
+.editor-hex-byte.is-pad,
+.editor-hex-char.is-pad {
+  visibility: hidden;
+}
+/* 0x00 字节与对应 ASCII '.' 用略浅颜色；其它不可打印字节的 ASCII '.' 用红色。 */
+.editor-hex-byte.is-null,
+.editor-hex-char.is-null {
+  color: color-mix(in srgb, var(--color-fg) 42%, var(--color-surface));
+}
+.editor-hex-char.is-nonprint {
+  color: var(--color-danger);
+}
+.editor-hex-byte.is-match,
+.editor-hex-char.is-match {
+  background: rgba(255, 196, 0, 0.32);
+}
+.editor-hex-byte.is-selected,
+.editor-hex-char.is-selected {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+.editor-hex-byte.is-match-active,
+.editor-hex-char.is-match-active {
+  background: rgba(255, 140, 0, 0.7);
+  color: #1b1200;
+}
+.editor-hex-empty {
+  padding: 12px;
+  color: var(--color-fg-muted);
+  font-size: 12px;
+}
+/* 编辑区（CodeMirror 虚拟滚动条 / Hex 视图 / Markdown 预览）显示可见滚动条：
+   全局 base 样式为了隐藏其它区域的滚动条把 ::-webkit-scrollbar 设为 none，这里覆盖回来。 */
+.editor-host .CodeMirror-vscrollbar,
+.editor-host .CodeMirror-hscrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-3) transparent;
+}
+.editor-host .CodeMirror-vscrollbar::-webkit-scrollbar,
+.editor-host .CodeMirror-hscrollbar::-webkit-scrollbar,
+.editor-hex-view::-webkit-scrollbar,
+.editor-preview::-webkit-scrollbar {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+.editor-host .CodeMirror-vscrollbar::-webkit-scrollbar-track,
+.editor-host .CodeMirror-hscrollbar::-webkit-scrollbar-track,
+.editor-hex-view::-webkit-scrollbar-track,
+.editor-preview::-webkit-scrollbar-track {
+  background: transparent;
+}
+.editor-host .CodeMirror-vscrollbar::-webkit-scrollbar-thumb,
+.editor-host .CodeMirror-hscrollbar::-webkit-scrollbar-thumb,
+.editor-hex-view::-webkit-scrollbar-thumb,
+.editor-preview::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: var(--color-surface-3);
+  background-clip: padding-box;
 }
 .editor-status {
   display: flex;
@@ -3473,6 +3627,8 @@ body.editor-window {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-3) transparent;
   padding: 12px 16px;
   border-left: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -3686,6 +3842,13 @@ body.editor-window {
   height: 1px;
   margin: 4px 2px;
   background: var(--color-border);
+}
+/* 编辑区右键菜单（复用 .fm-menu 的外观，固定定位在鼠标位置） */
+.editor-context-menu {
+  z-index: 310;
+  min-width: 196px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 .editor-modal {
   position: fixed;

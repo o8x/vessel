@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, dialog } = require('electron');
+const { BrowserWindow, dialog, clipboard } = require('electron');
 const { IPC, FILE_EDITOR_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
 const wm = require('../window-manager');
 const sftp = require('../services/sftp-service');
@@ -40,6 +40,19 @@ function readLocalText(filePath) {
       mtime = 0;
     }
     return { ok: true, content: data.toString('utf8'), size: data.length, mtime, binary };
+  } catch (err) {
+    return { ok: false, error: err.message, code: 'read' };
+  }
+}
+
+/* Hex 视图用：读取原始字节（base64 返回，避免 JSON 数组膨胀）。 */
+function readLocalBytes(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return { ok: false, error: 'not-a-file', code: 'notAFile' };
+    if (stat.size > FILE_EDITOR_MAX_BYTES) return { ok: false, error: 'too-large', code: 'tooLarge' };
+    const data = fs.readFileSync(filePath);
+    return { ok: true, data: data.toString('base64'), size: data.length };
   } catch (err) {
     return { ok: false, error: err.message, code: 'read' };
   }
@@ -364,6 +377,14 @@ function registerFileEditorIpc(ipcMain) {
     });
   });
 
+  // Hex 视图：读取当前文件原始字节（远端 / 本地都返回 base64）。
+  ipcMain.handle(IPC.FILE_EDITOR_READ_BYTES, (event) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false, error: 'forbidden' };
+    if (info.local) return readLocalBytes(info.path);
+    return sftp.readBytes(info.sessionId, info.path);
+  });
+
   ipcMain.handle(IPC.FILE_EDITOR_SAVE, (event, payload) => {
     const info = wm.getFileEditorInfoForWebContents(event.sender.id);
     if (!info) return { ok: false, error: 'forbidden' };
@@ -487,6 +508,32 @@ function registerFileEditorIpc(ipcMain) {
     const info = wm.getFileEditorInfoForWebContents(event.sender.id);
     if (!info) return { ok: false, error: 'forbidden' };
     return saveMarkdownImage(payload && payload.dataUrl, payload && payload.name);
+  });
+
+  // 编辑器右键菜单：系统剪贴板读写（只接受编辑器窗口）。
+  ipcMain.handle(IPC.FILE_EDITOR_COPY_TEXT, async (event, payload) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false };
+    const text = String((payload && payload.text) || '');
+    if (!text) return { ok: false };
+    try {
+      await clipboard.writeText(text);
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC.FILE_EDITOR_PASTE_TEXT, async (event) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false, text: '' };
+    let text = '';
+    try {
+      text = String((await clipboard.readText()) || '');
+    } catch (err) {
+      text = '';
+    }
+    return { ok: true, text };
   });
 
   // 文件管理器销毁时（分离 / 断开 / 关闭）关闭它打开的所有编辑器。

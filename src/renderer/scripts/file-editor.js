@@ -1,7 +1,7 @@
 'use strict';
 
 /* Lightweight built-in editor window (CodeMirror 5). Opened from the file
-   manager for any text file ≤ 20 MB; reuses the file manager's SFTP session so
+   manager for any text file ≤ 30 MB; reuses the file manager's SFTP session so
    saving writes straight back to the remote file. Binary files open read-only. */
 
 (function bootstrapFileEditor() {
@@ -50,20 +50,39 @@
         findClose: '关闭',
         caseSensitive: '区分大小写',
         regex: '正则表达式',
+        hexSearch: 'HEX 模式搜索（如 4D 48）',
+        hexSearchInvalid: 'HEX 格式无效',
         replaceOne: '替换',
         replaceAll: '全部替换',
         regexInvalid: '正则无效',
         findNone: '无结果',
+        cut: '剪切',
+        copy: '复制',
+        paste: '粘贴',
+        selectAll: '全选',
+        findAction: '查找',
+        copyAsHex: '复制为 HEX',
+        copied: '已复制到剪贴板',
+        copiedHex: '已复制为 HEX',
+        copyFailed: '复制失败',
         replacedAll: '已替换 {count} 处',
         openLocal: '打开本地文件',
         openLocalFailed: '打开失败：{error}',
-        openLocalTooLarge: '文件超过 20 MB，请在 VS Code 中打开',
+        openLocalTooLarge: '文件超过 30 MB，请在 VS Code 中打开',
         openLocalConfirm: '当前文件有未保存修改，确定放弃并打开其他文件？',
         preview: 'Markdown 预览',
         previewOn: '关闭预览',
         previewOff: '显示 Markdown 预览',
         previewOnlyMarkdown: '仅 Markdown 文件支持预览（保存为 .md 后可用）',
         previewEmpty: '（没有内容）',
+        hexViewOn: '切换到 Hex 视图',
+        hexViewOff: '切换到文本视图',
+        hexLoading: '正在读取字节…',
+        hexLoadFailed: '读取字节失败：{error}',
+        hexEmpty: '（空文件）',
+        hexLabel: 'Hex',
+        hexOffset: '0x{offset}',
+        hexOffsetSelected: '0x{offset}（已选 {count} 字节）',
         linesOff: '隐藏行号',
         linesOn: '显示行号',
         more: '更多命令',
@@ -154,20 +173,39 @@
         findClose: 'Close',
         caseSensitive: 'Match case',
         regex: 'Regular expression',
+        hexSearch: 'HEX pattern search (e.g. 4D 48)',
+        hexSearchInvalid: 'Invalid hex',
         replaceOne: 'Replace',
         replaceAll: 'Replace all',
         regexInvalid: 'Invalid regex',
         findNone: 'No results',
+        cut: 'Cut',
+        copy: 'Copy',
+        paste: 'Paste',
+        selectAll: 'Select all',
+        findAction: 'Find',
+        copyAsHex: 'Copy as HEX',
+        copied: 'Copied to clipboard',
+        copiedHex: 'Copied as HEX',
+        copyFailed: 'Copy failed',
         replacedAll: 'Replaced {count} occurrence(s)',
         openLocal: 'Open local file',
         openLocalFailed: 'Open failed: {error}',
-        openLocalTooLarge: 'File is larger than 20 MB; open it in VS Code',
+        openLocalTooLarge: 'File is larger than 30 MB; open it in VS Code',
         openLocalConfirm: 'This file has unsaved changes. Discard them and open another file?',
         preview: 'Markdown preview',
         previewOn: 'Hide preview',
         previewOff: 'Show Markdown preview',
         previewOnlyMarkdown: 'Preview is available for Markdown files only (save as .md to enable)',
         previewEmpty: '(empty)',
+        hexViewOn: 'Switch to hex view',
+        hexViewOff: 'Switch to text view',
+        hexLoading: 'Reading bytes…',
+        hexLoadFailed: 'Failed to read bytes: {error}',
+        hexEmpty: '(empty file)',
+        hexLabel: 'Hex',
+        hexOffset: '0x{offset}',
+        hexOffsetSelected: '0x{offset} ({count} bytes selected)',
         linesOff: 'Hide line numbers',
         linesOn: 'Show line numbers',
         more: 'More commands',
@@ -306,6 +344,8 @@
     redo: document.getElementById('ed-redo'),
     wrap: document.getElementById('ed-wrap'),
     preview: document.getElementById('ed-preview'),
+    hexButton: document.getElementById('ed-hex'),
+    hex: document.getElementById('editor-hex'),
     lines: document.getElementById('ed-lines'),
     more: document.getElementById('ed-more'),
     fontSmaller: document.getElementById('ed-font-smaller'),
@@ -349,15 +389,14 @@
     modalCancel: document.getElementById('ed-modal-cancel'),
     modalConfirm: document.getElementById('ed-modal-confirm'),
     find: document.getElementById('editor-find'),
-    findLabel: document.getElementById('ed-find-label'),
     findInput: document.getElementById('ed-find-input'),
     findCount: document.getElementById('ed-find-count'),
     findPrev: document.getElementById('ed-find-prev'),
     findNext: document.getElementById('ed-find-next'),
     findCase: document.getElementById('ed-find-case'),
     findRegex: document.getElementById('ed-find-regex'),
+    findHex: document.getElementById('ed-find-hex'),
     findClose: document.getElementById('ed-find-close'),
-    replaceLabel: document.getElementById('ed-replace-label'),
     replaceInput: document.getElementById('ed-replace-input'),
     replaceOne: document.getElementById('ed-replace-one'),
     replaceAll: document.getElementById('ed-replace-all'),
@@ -407,17 +446,44 @@
       replace: '',
       caseSensitive: false,
       regex: false,
+      hexMode: false,
       pattern: '',
       invalid: false,
+      invalidKind: '',
       matches: [],
       index: -1,
       markers: [],
       activeMarker: null,
       timer: null,
     },
+    // Hex 视图（只读字节视图，虚拟滚动渲染）：二进制文件读取原始字节，文本文件取当前内容 UTF-8 字节。
+    hex: {
+      on: false,
+      loading: false,
+      loadToken: 0,
+      forceRender: false,
+      bytes: null,
+      rawBytes: null,
+      contentEl: null,
+      rowHeight: 0,
+      rows: 0,
+      renderedStart: -1,
+      renderedEnd: -1,
+      visibleCells: [],
+      selection: { anchor: -1, focus: -1, selecting: false },
+      savedScrollTop: 0,
+      renderRaf: 0,
+      resizeObserver: null,
+      dragMoveHandler: null,
+      dragUpHandler: null,
+    },
   };
 
   const loadedScripts = new Set();
+  const HEX_BYTES_PER_ROW = (window.ShipsConstants && window.ShipsConstants.HEX_VIEW_BYTES_PER_ROW) || 16;
+  const HEX_GROUP_SIZE = (window.ShipsConstants && window.ShipsConstants.HEX_VIEW_GROUP_SIZE) || 8;
+  const HEX_OVERSCAN_ROWS = 4;
+  const HEX_TEXT_DECODER = typeof TextDecoder === 'function' ? new TextDecoder('utf-8') : null;
 
   function extOf(name) {
     const value = String(name || '').toLowerCase();
@@ -823,14 +889,437 @@
   }
 
   function applyFontSize() {
-    if (!state.cm) return;
-    state.cm.getWrapperElement().style.fontSize = `${state.fontSize}px`;
-    state.cm.refresh();
+    if (state.cm) {
+      state.cm.getWrapperElement().style.fontSize = `${state.fontSize}px`;
+      state.cm.refresh();
+    }
+    if (dom.hex) dom.hex.style.fontSize = `${state.fontSize}px`;
+    if (state.hex.on) renderHexRows(true);
+  }
+
+  /* ------------------------------ Hex 视图 ------------------------------
+     Wireshark 风格：左侧偏移（行号），中间 hexdump（每行 16 字节、字节间空半格、第 8 字节后空 1 格），
+     右侧 ASCII；左右两侧按字节索引联动选中 / 高亮。大文件用虚拟滚动，只渲染可见行。 */
+  function lowerAscii(byte) {
+    return byte >= 65 && byte <= 90 ? byte + 32 : byte;
+  }
+
+  function visibleAscii(byte) {
+    return byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : '.';
+  }
+
+  function base64ToBytes(base64) {
+    const binary = atob(String(base64 || ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function textToBytes(text) {
+    try {
+      return new TextEncoder().encode(String(text == null ? '' : text));
+    } catch (err) {
+      const value = String(text == null ? '' : text);
+      const bytes = new Uint8Array(value.length);
+      for (let i = 0; i < value.length; i += 1) bytes[i] = value.charCodeAt(i) & 0xff;
+      return bytes;
+    }
+  }
+
+  function hexRowHeight() {
+    return Math.max(1, state.fontSize * 1.5);
+  }
+
+  function ensureHexDom() {
+    const h = state.hex;
+    if (!dom.hex) return;
+    // 容器被重建（例如切换本地文件时清理了编辑器节点）：重新挂载内容层。
+    if (h.contentEl && !dom.hex.contains(h.contentEl)) h.contentEl = null;
+    if (h.contentEl) return;
+    h.contentEl = el('div', { class: 'editor-hex-content' });
+    dom.hex.appendChild(h.contentEl);
+  }
+
+  function clearHexContent() {
+    const content = state.hex.contentEl;
+    if (!content) return;
+    while (content.firstChild) content.removeChild(content.firstChild);
+  }
+
+  function resetHexState() {
+    const h = state.hex;
+    h.loadToken += 1;
+    h.loading = false;
+    h.bytes = null;
+    h.rawBytes = null;
+    h.rows = 0;
+    h.renderedStart = -1;
+    h.renderedEnd = -1;
+    h.visibleCells = [];
+    h.savedScrollTop = 0;
+    h.forceRender = false;
+    h.selection.anchor = -1;
+    h.selection.focus = -1;
+    endHexSelection();
+    clearHexContent();
+    if (h.contentEl) h.contentEl.style.height = '';
+    updateToggleTips();
+  }
+
+  function hexSelectionRange() {
+    const sel = state.hex.selection;
+    if (sel.anchor < 0 || sel.focus < 0) return null;
+    return {
+      start: Math.min(sel.anchor, sel.focus),
+      end: Math.max(sel.anchor, sel.focus),
+    };
+  }
+
+  function hexSelectedText() {
+    const range = hexSelectionRange();
+    const bytes = state.hex.bytes;
+    if (!range || !bytes) return '';
+    const slice = bytes.subarray(range.start, range.end + 1);
+    try {
+      return HEX_TEXT_DECODER ? HEX_TEXT_DECODER.decode(slice) : String.fromCharCode.apply(null, Array.from(slice));
+    } catch (err) {
+      return '';
+    }
+  }
+
+  /* 返回 0 = 非命中，1 = 命中，2 = 当前命中（按 start 排序的匹配集合上二分）。 */
+  function matchStateForByte(index) {
+    const f = state.find;
+    const matches = f.matches;
+    if (!matches.length) return 0;
+    let lo = 0;
+    let hi = matches.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (matches[mid].start <= index) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (found < 0) return 0;
+    const item = matches[found];
+    if (index < item.start || index >= item.end) return 0;
+    return found === f.index ? 2 : 1;
+  }
+
+  function refreshHexHighlights() {
+    const h = state.hex;
+    if (!h.on) return;
+    const range = hexSelectionRange();
+    for (const cell of h.visibleCells) {
+      const selected = Boolean(range && cell.index >= range.start && cell.index <= range.end);
+      const matched = matchStateForByte(cell.index);
+      cell.hexEl.classList.toggle('is-selected', selected);
+      cell.asciiEl.classList.toggle('is-selected', selected);
+      cell.hexEl.classList.toggle('is-match', matched > 0);
+      cell.asciiEl.classList.toggle('is-match', matched > 0);
+      cell.hexEl.classList.toggle('is-match-active', matched === 2);
+      cell.asciiEl.classList.toggle('is-match-active', matched === 2);
+    }
+  }
+
+  function buildHexRow(rowIndex, rowHeight, cells) {
+    const bytes = state.hex.bytes;
+    const startByte = rowIndex * HEX_BYTES_PER_ROW;
+    const row = el('div', { class: 'editor-hex-row' });
+    row.style.top = `${rowIndex * rowHeight}px`;
+    row.style.height = `${rowHeight}px`;
+    row.style.lineHeight = `${rowHeight}px`;
+    const offset = el('span', { class: 'editor-hex-offset' });
+    offset.textContent = startByte.toString(16).toUpperCase().padStart(8, '0');
+    const hexCol = el('span', { class: 'editor-hex-bytes' });
+    const asciiCol = el('span', { class: 'editor-hex-ascii' });
+    for (let j = 0; j < HEX_BYTES_PER_ROW; j += 1) {
+      const index = startByte + j;
+      const present = index < bytes.length;
+      const hexEl = el('span', { class: 'editor-hex-byte' });
+      if (j + 1 === HEX_GROUP_SIZE) hexEl.classList.add('is-group-end');
+      const charEl = el('span', { class: 'editor-hex-char' });
+      if (!present) {
+        hexEl.classList.add('is-pad');
+        charEl.classList.add('is-pad');
+        hexEl.textContent = '00';
+        charEl.textContent = '.';
+      } else {
+        const byte = bytes[index];
+        hexEl.textContent = byte.toString(16).padStart(2, '0').toUpperCase();
+        charEl.textContent = visibleAscii(byte);
+        if (byte === 0) {
+          hexEl.classList.add('is-null');
+          charEl.classList.add('is-null');
+        } else if (byte < 0x20 || byte > 0x7e) {
+          charEl.classList.add('is-nonprint');
+        }
+        hexEl.dataset.hexIndex = String(index);
+        charEl.dataset.hexIndex = String(index);
+        cells.push({ index, hexEl, asciiEl: charEl });
+      }
+      hexCol.appendChild(hexEl);
+      asciiCol.appendChild(charEl);
+    }
+    row.appendChild(offset);
+    row.appendChild(hexCol);
+    row.appendChild(asciiCol);
+    return row;
+  }
+
+  function renderHexRows(force) {
+    const h = state.hex;
+    if (!h.on || !dom.hex || !h.contentEl) return;
+    const bytes = h.bytes;
+    if (!bytes) return;
+    const rowHeight = hexRowHeight();
+    h.rowHeight = rowHeight;
+    const totalRows = bytes.length ? Math.ceil(bytes.length / HEX_BYTES_PER_ROW) : 0;
+    h.rows = totalRows;
+    const content = h.contentEl;
+    if (!totalRows) {
+      clearHexContent();
+      content.style.height = '100%';
+      content.appendChild(el('div', { class: 'editor-hex-empty' }, i18n.t('editor.hexEmpty')));
+      h.renderedStart = -1;
+      h.renderedEnd = -1;
+      h.visibleCells = [];
+      return;
+    }
+    content.style.height = `${totalRows * rowHeight}px`;
+    const clientHeight = dom.hex.clientHeight || 1;
+    const scrollTop = dom.hex.scrollTop;
+    const startRow = Math.max(0, Math.floor(scrollTop / rowHeight) - HEX_OVERSCAN_ROWS);
+    const endRow = Math.min(totalRows - 1, Math.ceil((scrollTop + clientHeight) / rowHeight) + HEX_OVERSCAN_ROWS);
+    if (!force && h.renderedStart === startRow && h.renderedEnd === endRow && content.dataset.hexRows === '1') {
+      refreshHexHighlights();
+      return;
+    }
+    clearHexContent();
+    const cells = [];
+    const frag = document.createDocumentFragment();
+    for (let row = startRow; row <= endRow; row += 1) {
+      frag.appendChild(buildHexRow(row, rowHeight, cells));
+    }
+    content.appendChild(frag);
+    content.dataset.hexRows = '1';
+    h.renderedStart = startRow;
+    h.renderedEnd = endRow;
+    h.visibleCells = cells;
+    refreshHexHighlights();
+  }
+
+  function requestHexRender(force) {
+    const h = state.hex;
+    if (!h.on) return;
+    if (force) h.forceRender = true;
+    if (h.renderRaf) return;
+    h.renderRaf = requestAnimationFrame(() => {
+      h.renderRaf = 0;
+      const shouldForce = Boolean(h.forceRender);
+      h.forceRender = false;
+      renderHexRows(shouldForce);
+    });
+  }
+
+  function endHexSelection() {
+    const h = state.hex;
+    h.selection.selecting = false;
+    if (h.dragMoveHandler) {
+      window.removeEventListener('mousemove', h.dragMoveHandler);
+      h.dragMoveHandler = null;
+    }
+    if (h.dragUpHandler) {
+      window.removeEventListener('mouseup', h.dragUpHandler);
+      h.dragUpHandler = null;
+    }
+  }
+
+  /* 清除 Hex 字节选中（保留查找命中高亮）。 */
+  function clearHexSelection() {
+    const h = state.hex;
+    const had = h.selection.anchor >= 0 || h.selection.focus >= 0 || h.selection.selecting;
+    h.selection.anchor = -1;
+    h.selection.focus = -1;
+    endHexSelection();
+    if (!had) return;
+    if (h.on) {
+      refreshHexHighlights();
+      renderStatus();
+    }
+  }
+
+  function beginHexSelection(event) {
+    if (event.button !== 0 || !state.hex.on) return;
+    const target = event.target && event.target.closest ? event.target.closest('[data-hex-index]') : null;
+    if (!target || !dom.hex || !dom.hex.contains(target)) {
+      // 点击 Hex 视图空白处（偏移、行尾 / 行下方空白等）：取消当前鼠标选中。
+      if (dom.hex && dom.hex.contains(event.target)) {
+        clearHexSelection();
+        try {
+          dom.hex.focus({ preventScroll: true });
+        } catch (err) {
+          dom.hex.focus();
+        }
+      }
+      return;
+    }
+    event.preventDefault();
+    const index = Number(target.dataset.hexIndex);
+    if (!Number.isFinite(index)) return;
+    const h = state.hex;
+    h.selection.anchor = index;
+    h.selection.focus = index;
+    h.selection.selecting = true;
+    refreshHexHighlights();
+    renderStatus();
+    try {
+      dom.hex.focus({ preventScroll: true });
+    } catch (err) {
+      dom.hex.focus();
+    }
+    if (h.dragMoveHandler) return;
+    h.dragMoveHandler = (ev) => {
+      if (!h.selection.selecting || !dom.hex) return;
+      const rect = dom.hex.getBoundingClientRect();
+      if (ev.clientY < rect.top + 24) dom.hex.scrollTop -= 20;
+      else if (ev.clientY > rect.bottom - 24) dom.hex.scrollTop += 20;
+      const pointed = document.elementFromPoint(ev.clientX, ev.clientY);
+      const cellEl = pointed && pointed.closest ? pointed.closest('[data-hex-index]') : null;
+      if (!cellEl || !dom.hex.contains(cellEl)) return;
+      const index = Number(cellEl.dataset.hexIndex);
+      if (!Number.isFinite(index) || index === h.selection.focus) return;
+      h.selection.focus = index;
+      refreshHexHighlights();
+      renderStatus();
+    };
+    h.dragUpHandler = () => endHexSelection();
+    window.addEventListener('mousemove', h.dragMoveHandler);
+    window.addEventListener('mouseup', h.dragUpHandler);
+  }
+
+  async function fetchHexBytes() {
+    const h = state.hex;
+    // 二进制文件按只读打开，hex 视图必须展示原始字节（文本是经过有损 UTF-8 解码的，不能再编码回去）。
+    if (state.binary && state.readOnly) {
+      if (h.rawBytes) return h.rawBytes;
+      if (!window.ships.fileEditor || typeof window.ships.fileEditor.readBytes !== 'function') {
+        throw new Error('readBytes unavailable');
+      }
+      const result = await window.ships.fileEditor.readBytes();
+      if (!result || !result.ok) throw new Error((result && result.error) || 'read');
+      h.rawBytes = base64ToBytes(result.data);
+      return h.rawBytes;
+    }
+    return textToBytes(serialize());
+  }
+
+  async function setHexView(on) {
+    const next = Boolean(on);
+    const h = state.hex;
+    if (next === h.on || h.loading || !state.cm) return;
+    if (next) {
+      if (!dom.hex) return;
+      ensureHexDom();
+      const token = ++h.loadToken;
+      h.loading = true;
+      updateToggleTips();
+      const needsRead = state.binary && state.readOnly && !h.rawBytes;
+      if (needsRead) {
+        setStatus(i18n.t('editor.hexLoading'));
+      }
+      let bytes = null;
+      try {
+        bytes = await fetchHexBytes();
+      } catch (err) {
+        if (token !== h.loadToken) return;
+        h.loading = false;
+        updateToggleTips();
+        setStatus(i18n.t('editor.hexLoadFailed', { error: err.message || 'error' }), 'is-error');
+        return;
+      }
+      if (token !== h.loadToken) return;
+      h.loading = false;
+      h.bytes = bytes || new Uint8Array(0);
+      h.on = true;
+      h.selection.anchor = -1;
+      h.selection.focus = -1;
+      endHexSelection();
+      h.renderedStart = -1;
+      h.renderedEnd = -1;
+      h.visibleCells = [];
+      if (h.contentEl) delete h.contentEl.dataset.hexRows;
+      dom.hex.hidden = false;
+      dom.hex.style.fontSize = `${state.fontSize}px`;
+      if (dom.host) dom.host.classList.add('is-hex');
+      dom.hex.scrollTop = h.savedScrollTop || 0;
+      renderHexRows(true);
+      updateToggleTips();
+      applyReadOnlyState();
+      setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
+      renderStatus();
+      if (state.find.visible) refreshFind();
+      else refreshHexHighlights();
+      try {
+        dom.hex.focus({ preventScroll: true });
+      } catch (err) {
+        dom.hex.focus();
+      }
+    } else {
+      h.on = false;
+      h.savedScrollTop = dom.hex ? dom.hex.scrollTop : 0;
+      endHexSelection();
+      if (dom.hex) dom.hex.hidden = true;
+      if (dom.host) dom.host.classList.remove('is-hex');
+      updateToggleTips();
+      applyReadOnlyState();
+      renderStatus();
+      if (state.cm) {
+        state.cm.refresh();
+        state.cm.focus();
+      }
+      if (state.find.visible) refreshFind();
+    }
+  }
+
+  async function refreshHexBytes() {
+    const h = state.hex;
+    h.rawBytes = null;
+    if (!h.on) return;
+    const token = ++h.loadToken;
+    let bytes = null;
+    try {
+      bytes = await fetchHexBytes();
+    } catch (err) {
+      if (token !== h.loadToken) return;
+      h.bytes = new Uint8Array(0);
+      setStatus(i18n.t('editor.hexLoadFailed', { error: err.message || 'error' }), 'is-error');
+      renderHexRows(true);
+      return;
+    }
+    if (token !== h.loadToken) return;
+    h.bytes = bytes || new Uint8Array(0);
+    h.selection.anchor = -1;
+    h.selection.focus = -1;
+    h.renderedStart = -1;
+    h.renderedEnd = -1;
+    h.visibleCells = [];
+    if (h.contentEl) delete h.contentEl.dataset.hexRows;
+    h.savedScrollTop = 0;
+    if (dom.hex) dom.hex.scrollTop = 0;
+    renderHexRows(true);
+    if (state.find.visible) refreshFind();
+    else refreshHexHighlights();
+    renderStatus();
   }
 
   function duplicateLine() {
     const cm = state.cm;
-    if (!cm) return;
+    if (!cm || state.hex.on) return;
     const cursor = cm.getCursor();
     const line = cm.getLine(cursor.line);
     cm.replaceRange(`\n${line}`, { line: cursor.line, ch: line.length });
@@ -839,7 +1328,7 @@
 
   function deleteLine() {
     const cm = state.cm;
-    if (!cm) return;
+    if (!cm || state.hex.on) return;
     const cursor = cm.getCursor();
     const count = cm.lineCount();
     if (count <= 1) {
@@ -860,7 +1349,7 @@
 
   function moveLine(direction) {
     const cm = state.cm;
-    if (!cm) return;
+    if (!cm || state.hex.on) return;
     const cursor = cm.getCursor();
     const target = cursor.line + direction;
     if (target < 0 || target >= cm.lineCount()) return;
@@ -875,7 +1364,7 @@
 
   function toggleComment() {
     const cm = state.cm;
-    if (!cm || typeof cm.toggleComment !== 'function') return;
+    if (!cm || state.hex.on || typeof cm.toggleComment !== 'function') return;
     try {
       cm.toggleComment();
     } catch (err) {
@@ -885,7 +1374,7 @@
 
   function trimTrailingWhitespace() {
     const cm = state.cm;
-    if (!cm) return;
+    if (!cm || state.hex.on) return;
     const total = cm.lineCount();
     let changed = 0;
     cm.operation(() => {
@@ -902,7 +1391,7 @@
   }
 
   function goToLine() {
-    if (!state.cm) return;
+    if (!state.cm || state.hex.on) return;
     openModal({
       title: i18n.t('editor.goToLineTitle'),
       placeholder: i18n.t('editor.goToLinePlaceholder', { max: state.cm.lineCount() }),
@@ -940,14 +1429,24 @@
       return;
     }
     // 换文件：先清空当前编辑器实例，再按新路径重新加载
+    if (state.hex.on) await setHexView(false);
+    resetHexState();
     state.dirty = false;
     state.previewOn = false;
     if (state.previewTimer) {
       clearTimeout(state.previewTimer);
       state.previewTimer = null;
     }
-    if (state.cm) state.cm = null;
-    if (dom.host) dom.host.innerHTML = '';
+    // 只移除 CodeMirror 节点，保留 #editor-hex（Hex 视图容器），否则之后切换 Hex 会白屏。
+    if (state.cm) {
+      const wrapper = state.cm.getWrapperElement();
+      if (wrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+      state.cm = null;
+    }
+    if (dom.host) {
+      const stale = dom.host.querySelectorAll('.CodeMirror');
+      for (const node of stale) node.remove();
+    }
     if (dom.previewPane) dom.previewPane.hidden = true;
     if (dom.split) dom.split.classList.remove('preview-on');
     closeRecovery();
@@ -972,14 +1471,32 @@
 
   function renderStatus() {
     if (dom.ref) dom.ref.textContent = state.reference || state.path;
-    if (dom.mode) dom.mode.textContent = state.modeLabel || i18n.t('editor.plainText');
+    if (dom.mode) {
+      dom.mode.textContent = state.hex.on
+        ? i18n.t('editor.hexLabel')
+        : state.modeLabel || i18n.t('editor.plainText');
+    }
     if (dom.eol) dom.eol.textContent = state.separatorLabel;
     if (dom.size) dom.size.textContent = formatBytes(state.sizeBytes);
     if (dom.state) {
       dom.state.textContent = state.statusText;
       dom.state.className = `editor-status-right${state.statusKind ? ` ${state.statusKind}` : ''}`;
     }
-    if (state.cm) {
+    if (state.hex.on) {
+      const focus =
+        state.hex.selection.focus >= 0
+          ? state.hex.selection.focus
+          : state.hex.selection.anchor >= 0
+            ? state.hex.selection.anchor
+            : 0;
+      const range = hexSelectionRange();
+      const count = range ? range.end - range.start + 1 : 0;
+      const offset = focus.toString(16).toUpperCase().padStart(8, '0');
+      dom.pos.textContent =
+        count > 1
+          ? i18n.t('editor.hexOffsetSelected', { offset, count })
+          : i18n.t('editor.hexOffset', { offset });
+    } else if (state.cm) {
       const cursor = state.cm.getCursor();
       dom.pos.textContent = i18n.t('editor.position', { line: cursor.line + 1, col: cursor.ch + 1 });
     } else if (dom.pos) {
@@ -1178,12 +1695,139 @@
     }
   }
 
+  function utf8ByteLength(text) {
+    if (!text) return 0;
+    try {
+      return new TextEncoder().encode(text).length;
+    } catch (err) {
+      return text.length;
+    }
+  }
+
+  /* 解析 HEX 搜索关键字：允许 4D 48 / 4d48 / 0x4D 0x48 等写法。 */
+  function parseHexQuery(query) {
+    const compact = String(query == null ? '' : query).replace(/0x/gi, '').replace(/\s+/g, '');
+    if (!compact) return { ok: true, bytes: new Uint8Array(0) };
+    if (!/^[0-9a-fA-F]+$/.test(compact) || compact.length % 2 !== 0) return { ok: false, bytes: null };
+    const bytes = new Uint8Array(compact.length / 2);
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(compact.slice(i * 2, i * 2 + 2), 16);
+    return { ok: true, bytes };
+  }
+
+  /* 在字节数组中查找非重叠字节序列（普通查找 fold 时仅折叠 ASCII 字母）。 */
+  function collectByteMatches(bytes, needle, fold, matches, label) {
+    for (let i = 0; i <= bytes.length - needle.length; ) {
+      let matched = true;
+      for (let j = 0; j < needle.length; j += 1) {
+        const hay = fold ? lowerAscii(bytes[i + j]) : bytes[i + j];
+        const pin = fold ? lowerAscii(needle[j]) : needle[j];
+        if (hay !== pin) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) {
+        matches.push({ start: i, end: i + needle.length, text: label });
+        if (matches.length >= 20000) return matches;
+        i += needle.length;
+      } else {
+        i += 1;
+      }
+    }
+    return matches;
+  }
+
+  function utf8CodePointLength(codePoint) {
+    if (codePoint <= 0x7f) return 1;
+    if (codePoint <= 0x7ff) return 2;
+    if (codePoint <= 0xffff) return 3;
+    return 4;
+  }
+
+  /* 文本视图 HEX 模式：把关键字按 UTF-8 字节匹配，并映射回文本字符下标。 */
+  function findHexMatchesInText(text, needle) {
+    const result = [];
+    if (!text || !needle || !needle.length) return result;
+    const bytes = textToBytes(text);
+    const byteMatches = collectByteMatches(bytes, needle, false, [], '');
+    if (!byteMatches.length) return result;
+    const byteToChar = new Int32Array(bytes.length + 1).fill(-1);
+    let bytePos = 0;
+    let charPos = 0;
+    for (const ch of text) {
+      byteToChar[bytePos] = charPos;
+      bytePos += utf8CodePointLength(ch.codePointAt(0));
+      charPos += ch.length;
+    }
+    byteToChar[bytePos] = charPos;
+    for (const item of byteMatches) {
+      const from = byteToChar[item.start];
+      const to = byteToChar[item.end];
+      if (from >= 0 && to >= 0) result.push({ fromIndex: from, toIndex: to });
+    }
+    return result;
+  }
+
+  /* Hex 视图搜索：HEX 模式按解析后的字节序列精确匹配；普通模式按 UTF-8 字节
+     （不区分大小写时仅折叠 ASCII 字母）；正则搜索在 UTF-8 解码文本上匹配并
+     按增量字节偏移映射回字节区间。 */
+  function findMatchesInHex(bytes, query, regex, caseSensitive, hexMode) {
+    const matches = [];
+    if (!bytes || !query) return { matches, invalid: false, invalidKind: '', pattern: '' };
+    if (hexMode) {
+      const parsed = parseHexQuery(query);
+      if (!parsed.ok) return { matches, invalid: true, invalidKind: 'hex', pattern: '' };
+      if (!parsed.bytes.length) return { matches, invalid: false, invalidKind: '', pattern: query };
+      collectByteMatches(bytes, parsed.bytes, false, matches, query);
+      return { matches, invalid: false, invalidKind: '', pattern: query };
+    }
+    if (regex) {
+      try {
+        new RegExp(query, caseSensitive ? 'g' : 'gi');
+      } catch (err) {
+        return { matches, invalid: true, invalidKind: 'regex', pattern: '' };
+      }
+      let text = '';
+      try {
+        text = HEX_TEXT_DECODER ? HEX_TEXT_DECODER.decode(bytes) : '';
+      } catch (err) {
+        text = '';
+      }
+      const re = new RegExp(query, caseSensitive ? 'g' : 'gi');
+      let match = re.exec(text);
+      let lastChar = 0;
+      let lastByte = 0;
+      while (match !== null) {
+        if (!match[0].length) {
+          re.lastIndex += 1;
+          match = re.exec(text);
+          continue;
+        }
+        lastByte += utf8ByteLength(text.slice(lastChar, match.index));
+        const start = lastByte;
+        const length = utf8ByteLength(match[0]);
+        lastByte += length;
+        lastChar = match.index + match[0].length;
+        if (start + length <= bytes.length) {
+          matches.push({ start, end: start + length, text: match[0] });
+          if (matches.length >= 20000) break;
+        }
+        match = re.exec(text);
+      }
+      return { matches, invalid: false, invalidKind: '', pattern: query };
+    }
+    const needle = textToBytes(query);
+    if (!needle.length) return { matches, invalid: false, invalidKind: '', pattern: query };
+    collectByteMatches(bytes, needle, !caseSensitive, matches, query);
+    return { matches, invalid: false, invalidKind: '', pattern: query };
+  }
+
   function updateFindCount() {
     const f = state.find;
     if (!dom.findCount) return;
     dom.findCount.classList.toggle('is-error', Boolean(f.invalid));
     if (f.invalid) {
-      dom.findCount.textContent = i18n.t('editor.regexInvalid');
+      dom.findCount.textContent = i18n.t(f.invalidKind === 'hex' ? 'editor.hexSearchInvalid' : 'editor.regexInvalid');
       return;
     }
     if (!f.query) {
@@ -1199,6 +1843,27 @@
 
   function activateFindMatch(scroll) {
     const f = state.find;
+    if (state.hex.on) {
+      // Hex 视图搜索时自动取消鼠标字节选中，避免与查找高亮叠加。
+      clearHexSelection();
+      const item = f.matches[f.index];
+      if (item && scroll && dom.hex) {
+        const rowHeight = state.hex.rowHeight || hexRowHeight();
+        const row = Math.floor(item.start / HEX_BYTES_PER_ROW);
+        const top = row * rowHeight;
+        const viewHeight = dom.hex.clientHeight || 0;
+        if (top < dom.hex.scrollTop || top + rowHeight > dom.hex.scrollTop + viewHeight) {
+          dom.hex.scrollTop = Math.max(0, top - Math.floor((viewHeight - rowHeight) / 2));
+        }
+        state.hex.savedScrollTop = dom.hex.scrollTop;
+        renderHexRows(true);
+      } else {
+        refreshHexHighlights();
+      }
+      updateFindCount();
+      renderStatus();
+      return;
+    }
     if (f.activeMarker) {
       f.activeMarker.clear();
       f.activeMarker = null;
@@ -1222,11 +1887,62 @@
     f.matches = [];
     f.index = -1;
     f.invalid = false;
+    f.invalidKind = '';
     clearFindMarkers();
     const cm = state.cm;
     const query = String(f.query || '');
     if (!cm || !query) {
       updateFindCount();
+      if (state.hex.on) refreshHexHighlights();
+      return;
+    }
+    if (state.hex.on) {
+      // 输入搜索内容时自动取消当前鼠标选中（打开查找时已取其文本作为初始关键词）。
+      clearHexSelection();
+      const result = findMatchesInHex(state.hex.bytes, query, f.regex, f.caseSensitive, f.hexMode);
+      if (result.invalid) {
+        f.invalid = true;
+        f.invalidKind = result.invalidKind || 'regex';
+        updateFindCount();
+        refreshHexHighlights();
+        return;
+      }
+      f.pattern = result.pattern || query;
+      f.matches = result.matches;
+      if (f.matches.length) {
+        const anchor = state.hex.selection.anchor >= 0 ? state.hex.selection.anchor : 0;
+        const nextIndex = f.matches.findIndex((item) => item.start >= anchor);
+        f.index = nextIndex >= 0 ? nextIndex : 0;
+        activateFindMatch(true);
+      } else {
+        updateFindCount();
+        refreshHexHighlights();
+      }
+      return;
+    }
+    const text = cm.getValue('\n');
+    const cmp = (window.CodeMirror && window.CodeMirror.cmpPos) || null;
+    const cursor = cm.getCursor();
+    if (f.hexMode) {
+      const parsed = parseHexQuery(query);
+      if (!parsed.ok) {
+        f.invalid = true;
+        f.invalidKind = 'hex';
+        updateFindCount();
+        return;
+      }
+      f.pattern = query;
+      const hexMatches = findHexMatchesInText(text, parsed.bytes);
+      for (const item of hexMatches) {
+        const from = cm.posFromIndex(item.fromIndex);
+        const to = cm.posFromIndex(item.toIndex);
+        f.matches.push({ from, to, text: text.slice(item.fromIndex, item.toIndex) });
+        if (f.index < 0 && (!cmp || cmp(from, cursor) >= 0)) f.index = f.matches.length - 1;
+      }
+      if (f.matches.length && f.index < 0) f.index = 0;
+      f.markers = f.matches.map((item) => cm.markText(item.from, item.to, { className: 'cm-find-match' }));
+      if (f.index >= 0) activateFindMatch(true);
+      else updateFindCount();
       return;
     }
     const source = f.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1235,14 +1951,12 @@
       new RegExp(source, f.caseSensitive ? 'g' : 'gi');
     } catch (err) {
       f.invalid = true;
+      f.invalidKind = 'regex';
       updateFindCount();
       return;
     }
     f.pattern = source;
     const re = new RegExp(source, f.caseSensitive ? 'g' : 'gi');
-    const text = cm.getValue('\n');
-    const cmp = (window.CodeMirror && window.CodeMirror.cmpPos) || null;
-    const cursor = cm.getCursor();
     let match = re.exec(text);
     while (match !== null) {
       if (!match[0].length) {
@@ -1298,7 +2012,7 @@
 
   function replaceOne() {
     const f = state.find;
-    if (!state.cm) return;
+    if (!state.cm || state.hex.on) return;
     if (state.readOnly) {
       setStatus(i18n.t('editor.binaryReadOnly'));
       return;
@@ -1314,7 +2028,7 @@
 
   function replaceAll() {
     const f = state.find;
-    if (!state.cm) return;
+    if (!state.cm || state.hex.on) return;
     if (state.readOnly) {
       setStatus(i18n.t('editor.binaryReadOnly'));
       return;
@@ -1340,18 +2054,21 @@
     f.visible = true;
     dom.find.hidden = false;
     // 有单行选区时用它作为初始关键词（Word 的习惯）。
-    const selection = state.cm.getSelection();
+    const selection = state.hex.on ? hexSelectedText() : state.cm.getSelection();
     if (selection && !selection.includes('\n')) {
       f.query = selection;
       dom.findInput.value = selection;
     }
+    // Hex 视图打开查找即自动取消当前鼠标字节选中。
+    if (state.hex.on) clearHexSelection();
     refreshFind();
     const target = focusReplace ? dom.replaceInput : dom.findInput;
     target.focus();
     target.select();
-    // 面板显隐改变了编辑器可用高度：下一帧让 CodeMirror 重新测量。
+    // 面板显隐改变了编辑器可用高度：下一帧让 CodeMirror / Hex 视图重新测量。
     requestAnimationFrame(() => {
       if (state.cm) state.cm.refresh();
+      if (state.hex.on) requestHexRender(true);
     });
   }
 
@@ -1363,10 +2080,18 @@
       f.timer = null;
     }
     clearFindMarkers();
+    f.matches = [];
+    f.index = -1;
+    f.invalid = false;
+    f.invalidKind = '';
+    updateFindCount();
+    if (state.hex.on) refreshHexHighlights();
     if (dom.find) dom.find.hidden = true;
-    if (state.cm) state.cm.focus();
+    if (state.hex.on && dom.hex) dom.hex.focus();
+    else if (state.cm) state.cm.focus();
     requestAnimationFrame(() => {
       if (state.cm) state.cm.refresh();
+      if (state.hex.on) requestHexRender(true);
     });
   }
 
@@ -1374,8 +2099,14 @@
      避免把有损解码后的文本写回或导出。 */
   function applyReadOnlyState() {
     if (state.cm) state.cm.setOption('readOnly', state.readOnly);
-    for (const button of [dom.save, dom.saveAs, dom.openVSCode, dom.download, dom.replaceOne, dom.replaceAll]) {
+    for (const button of [dom.save, dom.saveAs, dom.openVSCode, dom.download]) {
       if (button) button.disabled = state.readOnly;
+    }
+    for (const button of [dom.replaceOne, dom.replaceAll]) {
+      if (button) button.disabled = state.readOnly || state.hex.on;
+    }
+    for (const button of [dom.undo, dom.redo]) {
+      if (button) button.disabled = state.hex.on;
     }
   }
 
@@ -1424,6 +2155,7 @@
     state.dirty = false;
     state.dirtySent = true;
     state.lastBackupContent = '';
+    resetHexState();
     createEditor(state.mode, state.original);
     notifyDirty();
     applyReadOnlyState();
@@ -1619,12 +2351,14 @@
     clearBackups();
     state.cm.setValue(state.original);
     applyReadOnlyState();
+    await refreshHexBytes();
     setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
   }
 
-  function setIconButton(button, icon, tipKey) {
+  function setIconButton(button, icon, tipKey, iconSize) {
     if (!button) return;
-    button.innerHTML = icon(15);
+    // 统一转成 currentColor，保证状态型按钮（Hex / 预览 / 行号等）的图标跟随文字变色。
+    button.innerHTML = icon(iconSize || 17, true);
     button.setAttribute('data-tip', i18n.t(tipKey));
     button.setAttribute('aria-label', i18n.t(tipKey));
   }
@@ -1642,6 +2376,13 @@
       dom.lines.setAttribute('data-tip', i18n.t(key));
       dom.lines.setAttribute('aria-label', i18n.t(key));
       dom.lines.style.color = state.lineNumbers ? 'var(--color-accent)' : '';
+    }
+    if (dom.hexButton) {
+      const key = state.hex.on ? 'editor.hexViewOff' : 'editor.hexViewOn';
+      dom.hexButton.setAttribute('data-tip', i18n.t(key));
+      dom.hexButton.setAttribute('aria-label', i18n.t(key));
+      dom.hexButton.style.color = state.hex.on ? 'var(--color-accent)' : '';
+      dom.hexButton.disabled = state.hex.loading;
     }
     if (dom.preview) {
       const key = state.previewOn ? 'editor.previewOn' : 'editor.previewOff';
@@ -1718,6 +2459,17 @@
     window.addEventListener('resize', closeMenu);
   }
 
+  /* 同步查找面板里 HEX 模式开关的文案 / 状态与输入框占位符。 */
+  function updateFindHexUi() {
+    if (dom.findHex) {
+      dom.findHex.setAttribute('aria-pressed', String(state.find.hexMode));
+      dom.findHex.setAttribute('data-tip', i18n.t('editor.hexSearch'));
+      dom.findHex.setAttribute('aria-label', i18n.t('editor.hexSearch'));
+    }
+    if (dom.findRegex) dom.findRegex.setAttribute('aria-pressed', String(state.find.regex));
+    if (dom.findInput) dom.findInput.placeholder = state.find.hexMode ? '4D 48' : i18n.t('editor.findLabel');
+  }
+
   function applyLocale() {
     setIconButton(dom.open, Icons.folder, 'editor.openLocal');
     setIconButton(dom.save, Icons.save, 'editor.save');
@@ -1728,6 +2480,7 @@
     setIconButton(dom.undo, Icons.undo, 'editor.undo');
     setIconButton(dom.redo, Icons.redo, 'editor.redo');
     setIconButton(dom.preview, Icons.eye, 'editor.preview');
+    setIconButton(dom.hexButton, Icons.hex, 'editor.hexViewOn');
     setIconButton(dom.lines, Icons.hash, 'editor.linesOff');
     setIconButton(dom.copyImage, Icons.image, 'editor.copyImage');
     if (dom.fontSmaller) {
@@ -1740,18 +2493,20 @@
     }
     setIconButton(dom.more, Icons.chevronDown, 'editor.more');
     updateToggleTips();
-    if (dom.findLabel) dom.findLabel.textContent = i18n.t('editor.findLabel');
-    if (dom.findInput) dom.findInput.placeholder = i18n.t('editor.findLabel');
-    if (dom.replaceLabel) dom.replaceLabel.textContent = i18n.t('editor.replaceLabel');
-    if (dom.replaceInput) dom.replaceInput.placeholder = i18n.t('editor.replaceLabel');
-    setIconButton(dom.findPrev, Icons.chevronUp, 'editor.findPrev');
-    setIconButton(dom.findNext, Icons.chevronDown, 'editor.findNext');
-    setIconButton(dom.findClose, Icons.x, 'editor.findClose');
-    setIconButton(dom.findCase, Icons.caseSensitive, 'editor.caseSensitive');
+    if (dom.findInput) dom.findInput.setAttribute('aria-label', i18n.t('editor.findLabel'));
+    if (dom.replaceInput) {
+      dom.replaceInput.setAttribute('aria-label', i18n.t('editor.replaceLabel'));
+      dom.replaceInput.placeholder = i18n.t('editor.replaceLabel');
+    }
+    setIconButton(dom.findPrev, Icons.chevronUp, 'editor.findPrev', 14);
+    setIconButton(dom.findNext, Icons.chevronDown, 'editor.findNext', 14);
+    setIconButton(dom.findClose, Icons.x, 'editor.findClose', 14);
+    setIconButton(dom.findCase, Icons.caseSensitive, 'editor.caseSensitive', 14);
     if (dom.findRegex) {
       dom.findRegex.setAttribute('data-tip', i18n.t('editor.regex'));
       dom.findRegex.setAttribute('aria-label', i18n.t('editor.regex'));
     }
+    updateFindHexUi();
     if (dom.replaceOne) dom.replaceOne.textContent = i18n.t('editor.replaceOne');
     if (dom.replaceAll) dom.replaceAll.textContent = i18n.t('editor.replaceAll');
     if (dom.imageTitle) dom.imageTitle.textContent = i18n.t('editor.imageExport');
@@ -1771,6 +2526,225 @@
     }
   }
 
+  /* ------------------------------ 编辑区右键菜单 ------------------------------
+     文本视图：撤销 / 重做 / 剪切 / 复制 / 粘贴 / 全选 / 查找 / 复制为 HEX / 切换 Hex 视图；
+     Hex 视图：复制（UTF-8 文本）/ 复制为 HEX / 全选 / 查找 / 切换文本视图。 */
+  let contextMenuEl = null;
+
+  function closeEditorContextMenu() {
+    if (!contextMenuEl) return;
+    contextMenuEl.remove();
+    contextMenuEl = null;
+    document.removeEventListener('mousedown', onEditorContextMenuDown, true);
+    window.removeEventListener('blur', closeEditorContextMenu);
+    window.removeEventListener('resize', closeEditorContextMenu);
+  }
+
+  function onEditorContextMenuDown(event) {
+    if (contextMenuEl && !contextMenuEl.contains(event.target)) closeEditorContextMenu();
+  }
+
+  function bytesToHexText(bytes, start, end) {
+    const parts = [];
+    const from = Math.max(0, start);
+    const to = Math.min(bytes.length - 1, end);
+    for (let i = from; i <= to; i += 1) parts.push(bytes[i].toString(16).padStart(2, '0').toUpperCase());
+    return parts.join(' ');
+  }
+
+  async function copyTextToClipboard(text, successKey) {
+    if (!text) return false;
+    if (!window.ships.fileEditor || typeof window.ships.fileEditor.copyText !== 'function') {
+      setStatus(i18n.t('editor.copyFailed'), 'is-error');
+      return false;
+    }
+    let result = null;
+    try {
+      result = await window.ships.fileEditor.copyText(text);
+    } catch (err) {
+      result = { ok: false, error: err.message };
+    }
+    if (result && result.ok) {
+      setStatus(i18n.t(successKey || 'editor.copied'), 'is-success');
+      return true;
+    }
+    setStatus(i18n.t('editor.copyFailed'), 'is-error');
+    return false;
+  }
+
+  function copyTextSelection() {
+    if (!state.cm || state.hex.on) return;
+    const text = state.cm.getSelection();
+    if (text) void copyTextToClipboard(text);
+  }
+
+  async function cutTextSelection() {
+    if (!state.cm || state.readOnly || state.hex.on) return;
+    const text = state.cm.getSelection();
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (ok && state.cm && !state.hex.on) state.cm.replaceSelection('');
+  }
+
+  async function pasteIntoEditor() {
+    if (!state.cm || state.readOnly || state.hex.on) return;
+    if (!window.ships.fileEditor || typeof window.ships.fileEditor.pasteText !== 'function') return;
+    let text = '';
+    try {
+      const result = await window.ships.fileEditor.pasteText();
+      text = result && result.ok ? String(result.text || '') : '';
+    } catch (err) {
+      text = '';
+    }
+    if (!text || !state.cm || state.hex.on) return;
+    state.cm.replaceSelection(text, 'end');
+    state.cm.focus();
+  }
+
+  function selectAllText() {
+    if (!state.cm || state.hex.on) return;
+    const lastLine = state.cm.lastLine();
+    state.cm.setSelection({ line: 0, ch: 0 }, { line: lastLine, ch: state.cm.getLine(lastLine).length });
+    state.cm.focus();
+  }
+
+  function selectAllHex() {
+    const bytes = state.hex.bytes;
+    if (!state.hex.on || !bytes || !bytes.length) return;
+    state.hex.selection.anchor = 0;
+    state.hex.selection.focus = bytes.length - 1;
+    endHexSelection();
+    refreshHexHighlights();
+    renderStatus();
+    if (dom.hex) dom.hex.focus();
+  }
+
+  function copyHexSelection() {
+    if (!state.hex.on) return;
+    const text = hexSelectedText();
+    if (text) void copyTextToClipboard(text);
+  }
+
+  function copyHexSelectionAsHex() {
+    if (!state.hex.on) return;
+    const range = hexSelectionRange();
+    if (!range || !state.hex.bytes) return;
+    void copyTextToClipboard(bytesToHexText(state.hex.bytes, range.start, range.end), 'editor.copiedHex');
+  }
+
+  function copyTextSelectionAsHex() {
+    if (!state.cm || state.hex.on) return;
+    const selection = state.cm.getSelection();
+    if (!selection) return;
+    const bytes = textToBytes(selection);
+    void copyTextToClipboard(bytesToHexText(bytes, 0, bytes.length - 1), 'editor.copiedHex');
+  }
+
+  /* 文本视图与 Hex 视图共用同一套右键菜单结构，当前不可用的功能置灰禁用。 */
+  function buildEditorContextItems() {
+    const cm = state.cm;
+    const hexOn = state.hex.on;
+    const bytes = state.hex.bytes;
+    const hasSelection = hexOn
+      ? Boolean(hexSelectionRange())
+      : Boolean(!hexOn && cm && cm.somethingSelected());
+    const canEdit = !hexOn && !state.readOnly && Boolean(cm);
+    const canSelectAll = hexOn ? Boolean(bytes && bytes.length) : Boolean(cm);
+    const items = [
+      { label: i18n.t('editor.undo'), disabled: !canEdit, run: () => cm && cm.undo() },
+      { label: i18n.t('editor.redo'), disabled: !canEdit, run: () => cm && cm.redo() },
+      { separator: true },
+      {
+        label: i18n.t('editor.cut'),
+        disabled: !canEdit || !hasSelection,
+        run: () => void cutTextSelection(),
+      },
+      {
+        label: i18n.t('editor.copy'),
+        disabled: !hasSelection,
+        run: hexOn ? copyHexSelection : copyTextSelection,
+      },
+      {
+        label: i18n.t('editor.paste'),
+        disabled: !canEdit,
+        run: () => void pasteIntoEditor(),
+      },
+      { separator: true },
+      {
+        label: i18n.t('editor.selectAll'),
+        disabled: !canSelectAll,
+        run: hexOn ? selectAllHex : selectAllText,
+      },
+      { label: i18n.t('editor.findAction'), run: () => openFind(false) },
+      { separator: true },
+      {
+        label: i18n.t('editor.copyAsHex'),
+        disabled: !hasSelection,
+        run: hexOn ? copyHexSelectionAsHex : copyTextSelectionAsHex,
+      },
+      {
+        label: i18n.t(hexOn ? 'editor.hexViewOff' : 'editor.hexViewOn'),
+        run: () => void setHexView(!hexOn),
+      },
+    ];
+    return items;
+  }
+
+  function openEditorContextMenu(x, y, items) {
+    closeEditorContextMenu();
+    closeMenu();
+    const menu = el('div', { class: 'fm-menu editor-context-menu' });
+    for (const item of items) {
+      if (item.separator) {
+        menu.appendChild(el('div', { class: 'editor-menu-sep' }));
+        continue;
+      }
+      const button = el('button', { class: 'fm-menu-item', type: 'button' });
+      button.appendChild(el('span', {}, item.label));
+      if (item.disabled) {
+        button.disabled = true;
+        button.setAttribute('aria-disabled', 'true');
+      } else {
+        button.addEventListener('click', () => {
+          const run = item.run;
+          closeEditorContextMenu();
+          if (typeof run === 'function') run();
+        });
+      }
+      menu.appendChild(button);
+    }
+    document.body.appendChild(menu);
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const margin = 8;
+    menu.style.left = `${Math.max(margin, Math.min(x, window.innerWidth - width - margin))}px`;
+    menu.style.top = `${Math.max(margin, Math.min(y, window.innerHeight - height - margin))}px`;
+    contextMenuEl = menu;
+    document.addEventListener('mousedown', onEditorContextMenuDown, true);
+    window.addEventListener('blur', closeEditorContextMenu);
+    window.addEventListener('resize', closeEditorContextMenu);
+  }
+
+  function onEditorContextMenu(event) {
+    if (!dom.host || !dom.host.contains(event.target)) return;
+    event.preventDefault();
+    if (state.hex.on && dom.hex && dom.hex.contains(event.target)) {
+      const cellEl = event.target.closest ? event.target.closest('[data-hex-index]') : null;
+      if (cellEl) {
+        const index = Number(cellEl.dataset.hexIndex);
+        const range = hexSelectionRange();
+        if (Number.isFinite(index) && (!range || index < range.start || index > range.end)) {
+          state.hex.selection.anchor = index;
+          state.hex.selection.focus = index;
+          endHexSelection();
+          refreshHexHighlights();
+          renderStatus();
+        }
+      }
+    }
+    openEditorContextMenu(event.clientX, event.clientY, buildEditorContextItems());
+  }
+
   dom.open.addEventListener('click', () => openLocalFile());
   dom.save.addEventListener('click', () => save());
   dom.saveAs.addEventListener('click', () => saveAs());
@@ -1787,6 +2761,24 @@
   if (dom.fontSmaller) dom.fontSmaller.addEventListener('click', () => zoomFont(-1));
   if (dom.fontBigger) dom.fontBigger.addEventListener('click', () => zoomFont(1));
   if (dom.copyImage) dom.copyImage.addEventListener('click', () => openImageExport());
+  if (dom.hexButton) {
+    dom.hexButton.addEventListener('click', () => {
+      void setHexView(!state.hex.on);
+    });
+  }
+  if (dom.host) dom.host.addEventListener('contextmenu', onEditorContextMenu);
+  if (dom.hex) {
+    dom.hex.addEventListener('mousedown', beginHexSelection);
+    dom.hex.addEventListener('scroll', () => {
+      state.hex.savedScrollTop = dom.hex.scrollTop;
+      requestHexRender(false);
+    });
+    window.addEventListener('resize', () => requestHexRender(true));
+    if (typeof ResizeObserver === 'function') {
+      state.hex.resizeObserver = new ResizeObserver(() => requestHexRender(true));
+      state.hex.resizeObserver.observe(dom.hex);
+    }
+  }
   if (dom.preview) {
     dom.preview.addEventListener('click', () => setPreview(!state.previewOn));
   }
@@ -1852,7 +2844,16 @@
   if (dom.findRegex) {
     dom.findRegex.addEventListener('click', () => {
       state.find.regex = !state.find.regex;
-      dom.findRegex.setAttribute('aria-pressed', String(state.find.regex));
+      if (state.find.regex) state.find.hexMode = false;
+      updateFindHexUi();
+      refreshFind();
+    });
+  }
+  if (dom.findHex) {
+    dom.findHex.addEventListener('click', () => {
+      state.find.hexMode = !state.find.hexMode;
+      if (state.find.hexMode) state.find.regex = false;
+      updateFindHexUi();
       refreshFind();
     });
   }
@@ -1895,6 +2896,11 @@
   window.addEventListener('keydown', (event) => {
     const mod = event.metaKey || event.ctrlKey;
     const key = String(event.key || '').toLowerCase();
+    if (event.key === 'Escape' && contextMenuEl) {
+      event.preventDefault();
+      closeEditorContextMenu();
+      return;
+    }
     // Command + F：打开查找（已打开时聚焦并全选关键词）；Command + G / Shift + G：下一个 / 上一个。
     if (mod && key === 'f') {
       event.preventDefault();
@@ -1928,6 +2934,8 @@
       else save();
       return;
     }
+    // Hex 视图只读：编辑类命令不生效（查找 / 字号缩放仍可用）。
+    if (state.hex.on && (key === 'l' || key === 'd' || key === 'k' || key === '/')) return;
     // 编辑器命令：转到行 / 复制行 / 删除行 / 切换注释 / 字号缩放
     if (key === 'l' && !event.shiftKey) {
       event.preventDefault();

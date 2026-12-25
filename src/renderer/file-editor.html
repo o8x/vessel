@@ -25,6 +25,7 @@
         <button id="ed-download" class="icon-btn editor-toolbar-btn" type="button"></button>
         <span class="editor-toolbar-spacer"></span>
         <button id="ed-preview" class="icon-btn editor-toolbar-btn" type="button"></button>
+        <button id="ed-hex" class="icon-btn editor-toolbar-btn" type="button"></button>
         <button id="ed-lines" class="icon-btn editor-toolbar-btn" type="button"></button>
         <button id="ed-wrap" class="icon-btn editor-toolbar-btn" type="button"></button>
         <button id="ed-undo" class="icon-btn editor-toolbar-btn" type="button"></button>
@@ -47,25 +48,30 @@
       <!-- 查找 / 替换（Command + F）：停靠在工具栏下方，两行布局（查找 / 替换），风格接近 Word -->
       <div id="editor-find" class="editor-find" hidden>
         <div class="editor-find-row">
-          <label class="editor-find-label" for="ed-find-input" id="ed-find-label"></label>
           <input id="ed-find-input" class="editor-find-input" type="text" spellcheck="false" autocomplete="off" />
           <span id="ed-find-count" class="editor-find-count"></span>
-          <button id="ed-find-prev" class="icon-btn editor-find-btn" type="button"></button>
-          <button id="ed-find-next" class="icon-btn editor-find-btn" type="button"></button>
-          <button id="ed-find-case" class="icon-btn editor-find-btn editor-find-toggle" type="button" aria-pressed="false"></button>
-          <button id="ed-find-regex" class="icon-btn editor-find-btn editor-find-toggle" type="button" aria-pressed="false">.*</button>
-          <button id="ed-find-close" class="icon-btn editor-find-btn" type="button"></button>
+          <div class="editor-find-actions">
+            <button id="ed-find-prev" class="icon-btn editor-find-btn" type="button"></button>
+            <button id="ed-find-next" class="icon-btn editor-find-btn" type="button"></button>
+            <button id="ed-find-case" class="icon-btn editor-find-btn editor-find-toggle" type="button" aria-pressed="false"></button>
+            <button id="ed-find-regex" class="icon-btn editor-find-btn editor-find-toggle" type="button" aria-pressed="false">.*</button>
+            <button id="ed-find-hex" class="icon-btn editor-find-btn editor-find-toggle editor-find-hex" type="button" aria-pressed="false">HEX</button>
+            <button id="ed-find-close" class="icon-btn editor-find-btn" type="button"></button>
+          </div>
         </div>
         <div class="editor-find-row">
-          <label class="editor-find-label" for="ed-replace-input" id="ed-replace-label"></label>
           <input id="ed-replace-input" class="editor-find-input" type="text" spellcheck="false" autocomplete="off" />
-          <button id="ed-replace-one" class="editor-btn" type="button"></button>
-          <button id="ed-replace-all" class="editor-btn" type="button"></button>
+          <div class="editor-find-actions">
+            <button id="ed-replace-one" class="editor-btn" type="button"></button>
+            <button id="ed-replace-all" class="editor-btn" type="button"></button>
+          </div>
         </div>
       </div>
       <!-- 编辑区 + Markdown 预览（预览开启时左右分栏；窗口较窄时自动上下分栏） -->
       <div id="editor-split" class="editor-split">
-        <div id="editor-host" class="editor-host"></div>
+        <div id="editor-host" class="editor-host">
+          <div id="editor-hex" class="editor-hex-view" tabindex="0" hidden></div>
+        </div>
         <div id="ed-preview-pane" class="editor-preview" hidden></div>
       </div>
       <footer class="editor-status">

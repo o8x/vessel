@@ -161,6 +161,7 @@ const IPC = {
   FILE_EDITOR_OPEN_LOCAL: 'file-editor:open-local',
   FILE_EDITOR_INFO: 'file-editor:info',
   FILE_EDITOR_READ: 'file-editor:read',
+  FILE_EDITOR_READ_BYTES: 'file-editor:read-bytes',
   FILE_EDITOR_SAVE: 'file-editor:save',
   FILE_EDITOR_SAVE_AS: 'file-editor:save-as',
   FILE_EDITOR_OPEN_VSCODE: 'file-editor:open-vscode',
@@ -173,6 +174,8 @@ const IPC = {
   FILE_EDITOR_BACKUP_CLEAR: 'file-editor:backup-clear',
   FILE_EDITOR_RENDER_IMAGE: 'file-editor:render-image',
   FILE_EDITOR_SAVE_IMAGE: 'file-editor:save-image',
+  FILE_EDITOR_COPY_TEXT: 'file-editor:copy-text',
+  FILE_EDITOR_PASTE_TEXT: 'file-editor:paste-text',
   FILE_EDITOR_PROGRESS: 'file-editor:progress',
 
   // 文件传输窗口（穿梭框）：独立窗口 + 传输任务（远端 → 远端）。
@@ -314,9 +317,9 @@ const FILE_EDITOR_WINDOW = Object.assign(
   appConfig.fileEditorWindow || {}
 );
 
-// 内置编辑器单文件上限（20 MB，与渲染层 constants.js 的 FILE_EDITOR_MAX_BYTES 保持一致）：
+// 内置编辑器单文件上限（30 MB，与渲染层 constants.js 的 FILE_EDITOR_MAX_BYTES 保持一致）：
 // 超过该体积时拒绝在编辑器里打开（提示改用 VS Code / 下载）。
-const FILE_EDITOR_MAX_BYTES = 20 * 1024 * 1024;
+const FILE_EDITOR_MAX_BYTES = 30 * 1024 * 1024;
 
 // 独立游戏窗口：panel 模式（置顶、可浮在全屏应用之上、不跨桌面），单窗口复用。
 const GAME_WINDOW = Object.assign(

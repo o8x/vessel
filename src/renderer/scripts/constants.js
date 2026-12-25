@@ -53,11 +53,14 @@ window.ShipsConstants = {
   // 文件管理状态栏：所有提示的保留时长（到点惰性清除）。
   FILE_STATUS_TTL_MS: 30000,
   // 双击文件的默认打开方式：落在 [MIN, MAX] 体积区间内的文件下载后用 VS Code 打开。
-  // 下限与「编辑文件」上限一致（≤ 20M 走内置编辑器），避免同一文件两种打开方式重叠。
-  FILE_VSCODE_MIN_BYTES: 20 * 1024 * 1024,
+  // 下限与「从编辑器打开」上限一致（≤ 30M 走内置编辑器），避免同一文件两种打开方式重叠。
+  FILE_VSCODE_MIN_BYTES: 30 * 1024 * 1024,
   FILE_VSCODE_MAX_BYTES: 128 * 1024 * 1024,
-  // 「编辑文件」上限：体积不超过 20M、且**不在** NON_TEXT_EXTENSIONS 里的文件可用内置编辑器打开。
-  FILE_EDITOR_MAX_BYTES: 20 * 1024 * 1024,
+  // 「从编辑器打开」上限：体积不超过 30M、且**不在** NON_TEXT_EXTENSIONS 里的文件可用内置编辑器打开。
+  FILE_EDITOR_MAX_BYTES: 30 * 1024 * 1024,
+  // Hex 视图：每行字节数 / 分组字节数 / 编辑区字体行高倍率（与 CSS line-height 一致）。
+  HEX_VIEW_BYTES_PER_ROW: 16,
+  HEX_VIEW_GROUP_SIZE: 8,
   // 内置编辑器：有未保存修改时，每隔该时长在本地保存一份恢复副本（仅保留最近 5 份）。
   EDITOR_BACKUP_INTERVAL_MS: 30000,
   // 已知非文本 / 二进制类型：无论体积多大都**不**在内置编辑器里打开（直接下载到本地、

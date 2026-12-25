@@ -17,10 +17,10 @@
   // 完成提示（已下载 / 已上传 / 已定位 / 已复制）在状态栏保留多久后惰性清除。
   const STATUS_TTL_MS = constants.FILE_STATUS_TTL_MS || 30000;
   // 双击落在该体积区间内的文件下载后用 VS Code 打开。
-  const VSCODE_MIN_BYTES = constants.FILE_VSCODE_MIN_BYTES || 20 * 1024 * 1024;
+  const VSCODE_MIN_BYTES = constants.FILE_VSCODE_MIN_BYTES || 30 * 1024 * 1024;
   const VSCODE_MAX_BYTES = constants.FILE_VSCODE_MAX_BYTES || 128 * 1024 * 1024;
-  // 「编辑文件」上限：体积 ≤ 20M 且**不是**已知二进制类型的文件。
-  const EDITOR_MAX_BYTES = constants.FILE_EDITOR_MAX_BYTES || 20 * 1024 * 1024;
+  // 「从编辑器打开」上限：体积 ≤ 30M 且**不是**已知二进制类型的文件。
+  const EDITOR_MAX_BYTES = constants.FILE_EDITOR_MAX_BYTES || 30 * 1024 * 1024;
   const NON_TEXT_EXTENSIONS = new Set(constants.NON_TEXT_EXTENSIONS || []);
   const WIRESHARK_EXTENSIONS = new Set(constants.WIRESHARK_EXTENSIONS || []);
   const WIRESHARK_MAX_BYTES = constants.WIRESHARK_MAX_BYTES || 4 * 1024 * 1024 * 1024;
@@ -82,7 +82,7 @@
         openFileManager: '从文件管理器打开',
         openVSCode: '从 VS Code 打开',
         openWireshark: '从 Wireshark 打开',
-        editFile: '编辑文件',
+        editFile: '从编辑器打开',
         copyPath: '复制路径',
         copyReference: '复制引用',
         delete: '删除',
@@ -148,7 +148,7 @@
         openFileManager: 'Open from file manager',
         openVSCode: 'Open from VS Code',
         openWireshark: 'Open from Wireshark',
-        editFile: 'Edit file',
+        editFile: 'Open from editor',
         copyPath: 'Copy path',
         copyReference: 'Copy reference',
         delete: 'Delete',
@@ -282,14 +282,14 @@
     return NON_TEXT_EXTENSIONS.has(entryExtension(entry));
   }
 
-  /* 可用内置编辑器打开：体积不超过 20M，且不是已知二进制 / 非文本类型
+  /* 可用内置编辑器打开：体积不超过 30M，且不是已知二进制 / 非文本类型
      （zip / gz / tar / lz4 / lzma / bin / pdf 等一律下载后在文件管理器中定位）。 */
   function isEditorEntry(entry) {
     if (isBinaryEntry(entry)) return false;
     return (Number(entry && entry.size) || 0) <= EDITOR_MAX_BYTES;
   }
 
-  /* 双击下载后用 VS Code 打开：体积落在 20M–128M 区间。 */
+  /* 双击下载后用 VS Code 打开：体积落在 30M–128M 区间。 */
   function isVSCodeSizeEntry(entry) {
     const size = Number(entry && entry.size) || 0;
     return size >= VSCODE_MIN_BYTES && size <= VSCODE_MAX_BYTES;
@@ -959,8 +959,8 @@
         });
 
         // 双击：目录进入；已知二进制 / 非文本类型（NON_TEXT_EXTENSIONS）不论大小都
-        // 下载并在 Finder 中定位；其余 ≤ 20M 的文件用内置编辑器打开；
-        // 20M–128M 的文件下载后用 VS Code 打开；其余用系统默认程序（下载 + 定位）。
+        // 下载并在 Finder 中定位；其余 ≤ 30M 的文件用内置编辑器打开；
+        // 30M–128M 的文件下载后用 VS Code 打开；其余用系统默认程序（下载 + 定位）。
         row.addEventListener('dblclick', () => {
           if (isDir) {
             // 目录还在加载（子项未就绪 / 列表正在刷新）时**不响应双击**，
