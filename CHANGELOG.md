@@ -2,6 +2,16 @@
 
 > 记录面向用户的功能变化，技术细节不在此展开。
 
+## v6.17.0 - 2026-12-25
+
+### 新增
+
+- Restyle terminal search as floating panel
+- Open editor item to tray menu
+- Hex view and visible scrollbars to built-in editor
+- Toggle terminal fullscreen via green traffic light
+- Toggle terminal window between minimum and current size on title double-click
+
 ## v6.16.0 - 2026-12-04
 
 ### 新增
