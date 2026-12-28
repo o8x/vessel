@@ -45,17 +45,60 @@ function readLocalText(filePath) {
   }
 }
 
-/* Hex 视图用：读取原始字节（base64 返回，避免 JSON 数组膨胀）。 */
-function readLocalBytes(filePath) {
-  try {
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return { ok: false, error: 'not-a-file', code: 'notAFile' };
-    if (stat.size > FILE_EDITOR_MAX_BYTES) return { ok: false, error: 'too-large', code: 'tooLarge' };
-    const data = fs.readFileSync(filePath);
-    return { ok: true, data: data.toString('base64'), size: data.length };
-  } catch (err) {
-    return { ok: false, error: err.message, code: 'read' };
-  }
+/* Hex 视图用：读取原始字节（base64 返回，避免 JSON 数组膨胀）。
+   本地文件也按块流式读取并回报进度，渲染层切换 Hex 视图时显示实时进度条。 */
+function readLocalBytes(filePath, onProgress) {
+  const report = typeof onProgress === 'function' ? onProgress : null;
+  return new Promise((resolve) => {
+    fs.stat(filePath, (statErr, stat) => {
+      if (statErr) {
+        resolve({ ok: false, error: statErr.message, code: 'read' });
+        return;
+      }
+      if (!stat.isFile()) {
+        resolve({ ok: false, error: 'not-a-file', code: 'notAFile' });
+        return;
+      }
+      if (stat.size > FILE_EDITOR_MAX_BYTES) {
+        resolve({ ok: false, error: 'too-large', code: 'tooLarge' });
+        return;
+      }
+      const size = stat.size;
+      if (report) report({ transferred: 0, total: size });
+      if (!size) {
+        resolve({ ok: true, data: '', size: 0 });
+        return;
+      }
+      const chunks = [];
+      let transferred = 0;
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+      let stream = null;
+      try {
+        stream = fs.createReadStream(filePath, { highWaterMark: 64 * 1024 });
+      } catch (err) {
+        finish({ ok: false, error: err.message, code: 'read' });
+        return;
+      }
+      stream.on('data', (chunk) => {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk || '');
+        if (!buf.length) return;
+        chunks.push(buf);
+        transferred += buf.length;
+        if (report) report({ transferred, total: size });
+      });
+      stream.on('error', (err) => finish({ ok: false, error: err.message, code: 'read' }));
+      stream.on('end', () => {
+        const data = Buffer.concat(chunks, transferred);
+        if (report) report({ transferred: data.length, total: data.length || size });
+        finish({ ok: true, data: data.toString('base64'), size: data.length });
+      });
+    });
+  });
 }
 
 function writeLocalText(filePath, content) {
@@ -377,12 +420,20 @@ function registerFileEditorIpc(ipcMain) {
     });
   });
 
-  // Hex 视图：读取当前文件原始字节（远端 / 本地都返回 base64）。
+  // Hex 视图：读取当前文件原始字节（远端 / 本地都返回 base64，并按块回传进度）。
   ipcMain.handle(IPC.FILE_EDITOR_READ_BYTES, (event) => {
     const info = wm.getFileEditorInfoForWebContents(event.sender.id);
     if (!info) return { ok: false, error: 'forbidden' };
-    if (info.local) return readLocalBytes(info.path);
-    return sftp.readBytes(info.sessionId, info.path);
+    const sender = event.sender;
+    const report = (progress) => {
+      try {
+        sender.send(IPC.FILE_EDITOR_PROGRESS, progress);
+      } catch (err) {
+        /* 窗口已销毁：忽略本次进度 */
+      }
+    };
+    if (info.local) return readLocalBytes(info.path, report);
+    return sftp.readBytes(info.sessionId, info.path, report);
   });
 
   ipcMain.handle(IPC.FILE_EDITOR_SAVE, (event, payload) => {

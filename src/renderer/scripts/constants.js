@@ -63,6 +63,9 @@ window.ShipsConstants = {
   // Hex 视图：每行字节数 / 分组字节数 / 编辑区字体行高倍率（与 CSS line-height 一致）。
   HEX_VIEW_BYTES_PER_ROW: 16,
   HEX_VIEW_GROUP_SIZE: 8,
+  // Hex 视图切换时异步分块转换的块大小：避免大文件一次性编码 / 解码阻塞界面。
+  HEX_DECODE_CHUNK_CHARS: 1024 * 1024, // base64 字符数（必须为 4 的倍数）
+  HEX_TEXT_ENCODE_CHUNK_CHARS: 512 * 1024, // 文本字符数
   // 内置编辑器：有未保存修改时，每隔该时长在本地保存一份恢复副本（仅保留最近 5 份）。
   EDITOR_BACKUP_INTERVAL_MS: 30000,
   // 已知非文本 / 二进制类型：无论体积多大都**不**在内置编辑器里打开（直接下载到本地、

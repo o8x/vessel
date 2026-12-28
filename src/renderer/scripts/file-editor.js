@@ -78,6 +78,8 @@
         hexViewOn: '切换到 Hex 视图',
         hexViewOff: '切换到文本视图',
         hexLoading: '正在读取字节…',
+        hexConverting: '正在转换字节…',
+        hexConvertingProgress: '正在转换 {percent}%',
         hexLoadFailed: '读取字节失败：{error}',
         hexEmpty: '（空文件）',
         hexLabel: 'Hex',
@@ -201,6 +203,8 @@
         hexViewOn: 'Switch to hex view',
         hexViewOff: 'Switch to text view',
         hexLoading: 'Reading bytes…',
+        hexConverting: 'Preparing bytes…',
+        hexConvertingProgress: 'Preparing {percent}%',
         hexLoadFailed: 'Failed to read bytes: {error}',
         hexEmpty: '(empty file)',
         hexLabel: 'Hex',
@@ -427,8 +431,8 @@
     fontSize: 13,
     statusText: '',
     statusKind: '',
-    // 远端文件读取进度（打开 / 重新加载时显示进度条）。
-    progress: { active: false, transferred: 0, total: 0, percent: 0 },
+    // 文件读取进度（打开 / 重新加载 / 切换 Hex 视图时显示进度条）。
+    progress: { active: false, transferred: 0, total: 0, percent: 0, labelKey: 'loading' },
     cm: null,
     sizeBytes: 0,
     sizeTimer: null,
@@ -483,7 +487,11 @@
   const HEX_BYTES_PER_ROW = (window.ShipsConstants && window.ShipsConstants.HEX_VIEW_BYTES_PER_ROW) || 16;
   const HEX_GROUP_SIZE = (window.ShipsConstants && window.ShipsConstants.HEX_VIEW_GROUP_SIZE) || 8;
   const HEX_OVERSCAN_ROWS = 4;
+  const HEX_DECODE_CHUNK_CHARS = (window.ShipsConstants && window.ShipsConstants.HEX_DECODE_CHUNK_CHARS) || 1024 * 1024;
+  const HEX_TEXT_ENCODE_CHUNK_CHARS =
+    (window.ShipsConstants && window.ShipsConstants.HEX_TEXT_ENCODE_CHUNK_CHARS) || 512 * 1024;
   const HEX_TEXT_DECODER = typeof TextDecoder === 'function' ? new TextDecoder('utf-8') : null;
+  const HEX_TEXT_ENCODER = typeof TextEncoder === 'function' ? new TextEncoder() : null;
 
   function extOf(name) {
     const value = String(name || '').toLowerCase();
@@ -541,22 +549,26 @@
   /* ------------------------------ 远端文件读取进度 ------------------------------
      打开 / 重新加载远端文件时，主进程按块回传已读字节数，这里渲染成实时进度条
      （工具栏下方的细条 + 右侧百分比 / 已读字节）。本地文件读取是同步的，不显示。 */
-  function showProgress() {
+  function showProgress(labelKey) {
     state.progress.active = true;
     state.progress.transferred = 0;
     state.progress.total = 0;
     state.progress.percent = 0;
+    state.progress.labelKey = labelKey || 'loading';
     if (!dom.progress) return;
     dom.progress.hidden = false;
     // 还没拿到文件大小：先用不确定进度（滑动的条）表示「正在读」。
     dom.progress.classList.add('is-indeterminate');
     // 清掉行内宽度，交回样式表控制（不确定态由 .is-indeterminate 决定条宽）。
     if (dom.progressFill) dom.progressFill.style.width = '';
-    if (dom.progressText) dom.progressText.textContent = i18n.t('editor.loading');
+    if (dom.progressText) dom.progressText.textContent = i18n.t(`editor.${state.progress.labelKey}`);
   }
 
   function updateProgress(payload) {
     if (!state.progress.active) return;
+    if (payload && typeof payload.labelKey === 'string' && payload.labelKey) {
+      state.progress.labelKey = payload.labelKey;
+    }
     const transferred = Math.max(0, Number(payload && payload.transferred) || 0);
     const total = Math.max(0, Number(payload && payload.total) || 0);
     state.progress.transferred = transferred;
@@ -567,16 +579,24 @@
     if (total > 0) {
       dom.progress.classList.remove('is-indeterminate');
       if (dom.progressFill) dom.progressFill.style.width = `${percent}%`;
+    } else {
+      dom.progress.classList.add('is-indeterminate');
+      if (dom.progressFill) dom.progressFill.style.width = '';
     }
     if (dom.progressText) {
-      dom.progressText.textContent =
-        total > 0
-          ? i18n.t('editor.loadingProgress', {
-            percent,
-            transferred: formatBytes(transferred),
-            total: formatBytes(total),
-          })
-          : i18n.t('editor.loading');
+      const labelKey = state.progress.labelKey || 'loading';
+      if (total > 0) {
+        dom.progressText.textContent =
+          labelKey === 'hexConverting'
+            ? i18n.t('editor.hexConvertingProgress', { percent })
+            : i18n.t('editor.loadingProgress', {
+              percent,
+              transferred: formatBytes(transferred),
+              total: formatBytes(total),
+            });
+      } else {
+        dom.progressText.textContent = i18n.t(`editor.${labelKey}`);
+      }
     }
   }
 
@@ -585,6 +605,7 @@
     state.progress.transferred = 0;
     state.progress.total = 0;
     state.progress.percent = 0;
+    state.progress.labelKey = 'loading';
     if (!dom.progress) return;
     dom.progress.hidden = true;
     dom.progress.classList.remove('is-indeterminate');
@@ -908,6 +929,15 @@
     return byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : '.';
   }
 
+  function yieldToUi() {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  /* 先让浏览器把 loading / 进度条绘制出来，再开始可能略耗时的同步准备。 */
+  function afterPaint() {
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  }
+
   function base64ToBytes(base64) {
     const binary = atob(String(base64 || ''));
     const bytes = new Uint8Array(binary.length);
@@ -915,15 +945,85 @@
     return bytes;
   }
 
+  /* 异步分块 base64 解码：每块对齐 4 字符并让出主线程，避免大文件一次性解码卡住界面；
+     过程中回报已解码字节数。isCancelled 返回 true 时中止并返回 null。 */
+  async function base64ToBytesAsync(base64, totalHint, onProgress, isCancelled) {
+    const source = String(base64 || '');
+    if (!source) {
+      if (onProgress) onProgress(0, 0);
+      return new Uint8Array(0);
+    }
+    const estimated = Math.floor((source.length * 3) / 4);
+    const total = totalHint > 0 ? totalHint : estimated;
+    const bytes = new Uint8Array(totalHint > 0 ? Math.max(totalHint, estimated) : estimated);
+    let offset = 0;
+    let outPos = 0;
+    if (onProgress) onProgress(0, total);
+    while (offset < source.length) {
+      if (isCancelled && isCancelled()) return null;
+      const end = Math.min(source.length, offset + HEX_DECODE_CHUNK_CHARS);
+      const binary = atob(source.slice(offset, end));
+      for (let i = 0; i < binary.length; i += 1) bytes[outPos++] = binary.charCodeAt(i);
+      offset = end;
+      if (onProgress) onProgress(outPos, total || outPos);
+      if (offset < source.length) await yieldToUi();
+    }
+    return outPos === bytes.length ? bytes : bytes.slice(0, outPos);
+  }
+
+  function encodeTextChunk(value) {
+    if (HEX_TEXT_ENCODER) return HEX_TEXT_ENCODER.encode(value);
+    const bytes = new Uint8Array(value.length);
+    for (let i = 0; i < value.length; i += 1) bytes[i] = value.charCodeAt(i) & 0xff;
+    return bytes;
+  }
+
   function textToBytes(text) {
     try {
-      return new TextEncoder().encode(String(text == null ? '' : text));
+      return encodeTextChunk(String(text == null ? '' : text));
     } catch (err) {
       const value = String(text == null ? '' : text);
       const bytes = new Uint8Array(value.length);
       for (let i = 0; i < value.length; i += 1) bytes[i] = value.charCodeAt(i) & 0xff;
       return bytes;
     }
+  }
+
+  /* 异步分块把文本编码为 UTF-8 字节（含未保存修改）：按字符切块（不拆开代理对），
+     每块让出主线程并回报进度，避免大文本切换 Hex 时卡顿。 */
+  async function textToBytesAsync(text, onProgress, isCancelled) {
+    const value = String(text == null ? '' : text);
+    const total = value.length;
+    if (!total) {
+      if (onProgress) onProgress(0, 0);
+      return new Uint8Array(0);
+    }
+    const parts = [];
+    let totalBytes = 0;
+    let offset = 0;
+    if (onProgress) onProgress(0, total);
+    while (offset < total) {
+      if (isCancelled && isCancelled()) return null;
+      let end = Math.min(total, offset + HEX_TEXT_ENCODE_CHUNK_CHARS);
+      if (end < total) {
+        const code = value.charCodeAt(end - 1);
+        if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+      }
+      const part = encodeTextChunk(value.slice(offset, end));
+      parts.push(part);
+      totalBytes += part.length;
+      offset = end;
+      if (onProgress) onProgress(offset, total);
+      if (offset < total) await yieldToUi();
+    }
+    if (parts.length === 1) return parts[0];
+    const out = new Uint8Array(totalBytes);
+    let pos = 0;
+    for (const part of parts) {
+      out.set(part, pos);
+      pos += part.length;
+    }
+    return out;
   }
 
   function hexRowHeight() {
@@ -963,6 +1063,7 @@
     endHexSelection();
     clearHexContent();
     if (h.contentEl) h.contentEl.style.height = '';
+    if (state.progress.active) hideProgress();
     updateToggleTips();
   }
 
@@ -1202,8 +1303,9 @@
     window.addEventListener('mouseup', h.dragUpHandler);
   }
 
-  async function fetchHexBytes() {
+  async function fetchHexBytes(token) {
     const h = state.hex;
+    const cancelled = () => token !== h.loadToken;
     // 二进制文件按只读打开，hex 视图必须展示原始字节（文本是经过有损 UTF-8 解码的，不能再编码回去）。
     if (state.binary && state.readOnly) {
       if (h.rawBytes) return h.rawBytes;
@@ -1212,10 +1314,37 @@
       }
       const result = await window.ships.fileEditor.readBytes();
       if (!result || !result.ok) throw new Error((result && result.error) || 'read');
-      h.rawBytes = base64ToBytes(result.data);
-      return h.rawBytes;
+      if (cancelled()) return null;
+      // 远端 / 本地的字节读取进度由主进程经 file-editor:progress 实时回传；读取完成后
+      // 继续分块 base64 解码并显示「正在转换」进度（分块让出主线程，界面不冻结）。
+      const expected = Number(result.size) || 0;
+      updateProgress({ transferred: 0, total: expected, labelKey: 'hexConverting' });
+      const bytes = await base64ToBytesAsync(
+        result.data,
+        expected,
+        (done, total) => {
+          if (!cancelled()) updateProgress({ transferred: done, total, labelKey: 'hexConverting' });
+        },
+        cancelled
+      );
+      if (!bytes || cancelled()) return null;
+      h.rawBytes = bytes;
+      return bytes;
     }
-    return textToBytes(serialize());
+    // 文本：分块 UTF-8 编码并实时回报进度。
+    const text = serialize();
+    if (cancelled()) return null;
+    const total = text.length;
+    updateProgress({ transferred: 0, total, labelKey: 'hexConverting' });
+    const bytes = await textToBytesAsync(
+      text,
+      (done, length) => {
+        if (!cancelled()) updateProgress({ transferred: done, total: length, labelKey: 'hexConverting' });
+      },
+      cancelled
+    );
+    if (!bytes || cancelled()) return null;
+    return bytes;
   }
 
   async function setHexView(on) {
@@ -1228,46 +1357,47 @@
       const token = ++h.loadToken;
       h.loading = true;
       updateToggleTips();
-      const needsRead = state.binary && state.readOnly && !h.rawBytes;
-      if (needsRead) {
-        setStatus(i18n.t('editor.hexLoading'));
-      }
-      let bytes = null;
+      showProgress('hexLoading');
+      setStatus(i18n.t('editor.hexLoading'));
       try {
-        bytes = await fetchHexBytes();
+        // 先让 loading / 进度条完成一次绘制，再开始读取 / 转换字节。
+        await afterPaint();
+        if (token !== h.loadToken) return;
+        const bytes = await fetchHexBytes(token);
+        if (token !== h.loadToken || !bytes) return;
+        h.loading = false;
+        h.bytes = bytes;
+        h.on = true;
+        h.selection.anchor = -1;
+        h.selection.focus = -1;
+        endHexSelection();
+        h.renderedStart = -1;
+        h.renderedEnd = -1;
+        h.visibleCells = [];
+        if (h.contentEl) delete h.contentEl.dataset.hexRows;
+        dom.hex.hidden = false;
+        dom.hex.style.fontSize = `${state.fontSize}px`;
+        if (dom.host) dom.host.classList.add('is-hex');
+        dom.hex.scrollTop = h.savedScrollTop || 0;
+        renderHexRows(true);
+        updateToggleTips();
+        applyReadOnlyState();
+        setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
+        renderStatus();
+        if (state.find.visible) refreshFind();
+        else refreshHexHighlights();
+        try {
+          dom.hex.focus({ preventScroll: true });
+        } catch (err) {
+          dom.hex.focus();
+        }
       } catch (err) {
         if (token !== h.loadToken) return;
         h.loading = false;
         updateToggleTips();
         setStatus(i18n.t('editor.hexLoadFailed', { error: err.message || 'error' }), 'is-error');
-        return;
-      }
-      if (token !== h.loadToken) return;
-      h.loading = false;
-      h.bytes = bytes || new Uint8Array(0);
-      h.on = true;
-      h.selection.anchor = -1;
-      h.selection.focus = -1;
-      endHexSelection();
-      h.renderedStart = -1;
-      h.renderedEnd = -1;
-      h.visibleCells = [];
-      if (h.contentEl) delete h.contentEl.dataset.hexRows;
-      dom.hex.hidden = false;
-      dom.hex.style.fontSize = `${state.fontSize}px`;
-      if (dom.host) dom.host.classList.add('is-hex');
-      dom.hex.scrollTop = h.savedScrollTop || 0;
-      renderHexRows(true);
-      updateToggleTips();
-      applyReadOnlyState();
-      setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
-      renderStatus();
-      if (state.find.visible) refreshFind();
-      else refreshHexHighlights();
-      try {
-        dom.hex.focus({ preventScroll: true });
-      } catch (err) {
-        dom.hex.focus();
+      } finally {
+        if (token === h.loadToken) hideProgress();
       }
     } else {
       h.on = false;
@@ -1291,30 +1421,40 @@
     h.rawBytes = null;
     if (!h.on) return;
     const token = ++h.loadToken;
-    let bytes = null;
+    h.loading = true;
+    updateToggleTips();
+    showProgress('hexLoading');
+    setStatus(i18n.t('editor.hexLoading'));
     try {
-      bytes = await fetchHexBytes();
+      await afterPaint();
+      if (token !== h.loadToken) return;
+      const bytes = await fetchHexBytes(token);
+      if (token !== h.loadToken || !bytes) return;
+      h.bytes = bytes;
+      h.selection.anchor = -1;
+      h.selection.focus = -1;
+      h.renderedStart = -1;
+      h.renderedEnd = -1;
+      h.visibleCells = [];
+      if (h.contentEl) delete h.contentEl.dataset.hexRows;
+      h.savedScrollTop = 0;
+      if (dom.hex) dom.hex.scrollTop = 0;
+      renderHexRows(true);
+      if (state.find.visible) refreshFind();
+      else refreshHexHighlights();
+      renderStatus();
     } catch (err) {
       if (token !== h.loadToken) return;
       h.bytes = new Uint8Array(0);
       setStatus(i18n.t('editor.hexLoadFailed', { error: err.message || 'error' }), 'is-error');
       renderHexRows(true);
-      return;
+    } finally {
+      if (token === h.loadToken) {
+        h.loading = false;
+        updateToggleTips();
+        hideProgress();
+      }
     }
-    if (token !== h.loadToken) return;
-    h.bytes = bytes || new Uint8Array(0);
-    h.selection.anchor = -1;
-    h.selection.focus = -1;
-    h.renderedStart = -1;
-    h.renderedEnd = -1;
-    h.visibleCells = [];
-    if (h.contentEl) delete h.contentEl.dataset.hexRows;
-    h.savedScrollTop = 0;
-    if (dom.hex) dom.hex.scrollTop = 0;
-    renderHexRows(true);
-    if (state.find.visible) refreshFind();
-    else refreshHexHighlights();
-    renderStatus();
   }
 
   function duplicateLine() {
@@ -1519,7 +1659,8 @@
 
   function serialize() {
     if (!state.cm) return '';
-    return state.cm.getValue('\n').split('\n').join(state.separator);
+    // 直接让 CodeMirror 用原分隔符拼接，避免大文本再 split / join 复制一遍。
+    return state.cm.getValue(state.separator || '\n');
   }
 
   function syncDirty() {

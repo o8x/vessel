@@ -907,13 +907,16 @@ function readText(id, remotePath, onProgress) {
   });
 }
 
-/* 内置编辑器 Hex 视图读取原始字节：返回 base64（只读、按块收集，拒绝目录 / 超过上限的文件）。 */
-function readBytes(id, remotePath) {
+/* 内置编辑器 Hex 视图读取原始字节：返回 base64（只读、按块收集，拒绝目录 / 超过上限的文件）。
+   `onProgress`（可选）：按已读字节数回调 `{ transferred, total }`，供渲染层在切换 Hex 视图时
+   显示实时进度条（与 readText 同一套事件）。 */
+function readBytes(id, remotePath, onProgress) {
   const entry = get(id);
   if (!entry) return Promise.resolve({ ok: false, error: 'not-connected', code: 'not-connected' });
   const target = String(remotePath || '');
   if (!target) return Promise.resolve({ ok: false, error: 'no-path' });
   const sftp = entry.sftp;
+  const report = typeof onProgress === 'function' ? onProgress : null;
   return new Promise((resolve) => {
     sftp.stat(target, (statErr, attrs) => {
       if (statErr) {
@@ -929,6 +932,7 @@ function readBytes(id, remotePath) {
         resolve({ ok: false, error: 'too-large', code: 'tooLarge' });
         return;
       }
+      if (report) report({ transferred: 0, total: size });
       if (!size) {
         resolve({ ok: true, data: '', size: 0 });
         return;
@@ -953,12 +957,14 @@ function readBytes(id, remotePath) {
         if (!buf.length) return;
         chunks.push(buf);
         transferred += buf.length;
+        if (report) report({ transferred, total: size });
       });
       stream.on('error', (err) => {
         finish({ ok: false, error: err.message, code: 'read' });
       });
       stream.on('end', () => {
         const data = Buffer.concat(chunks, transferred);
+        if (report) report({ transferred: data.length, total: data.length || size });
         finish({ ok: true, data: data.toString('base64'), size: data.length });
       });
     });
