@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EDITOR_BACKUP_DIR } = require('../utils/paths');
-const { FILE_EDITOR_MAX_BYTES } = require('../../shared/constants');
+const { FILE_EDITOR_OPEN_MAX_BYTES } = require('../../shared/constants');
 const logger = require('../utils/logger');
 
 // 每个文件最多保留的恢复副本数量。
@@ -48,7 +48,7 @@ function writeBackupStore(info, items) {
 function addBackup(info, content) {
   if (!info || typeof content !== 'string') return { ok: false, error: 'bad-content' };
   const data = Buffer.from(content, 'utf8');
-  if (data.length > FILE_EDITOR_MAX_BYTES) return { ok: false, error: 'too-large' };
+  if (data.length > FILE_EDITOR_OPEN_MAX_BYTES) return { ok: false, error: 'too-large' };
   const items = readBackupStore(info);
   if (items.length && items[0].content === content) return { ok: true, skipped: true };
   const time = Date.now();

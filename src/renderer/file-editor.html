@@ -75,6 +75,15 @@
         </div>
         <div id="ed-preview-pane" class="editor-preview" hidden></div>
       </div>
+      <!-- 大文件预览条：仅加载部分内容时显示，提供 10MiB / 15MiB 预览与完整加载（>30MiB 改为在 VS Code 中打开） -->
+      <div id="ed-preview-bar" class="editor-preview-bar" hidden>
+        <span id="ed-preview-text" class="editor-preview-text"></span>
+        <div class="editor-preview-actions">
+          <button id="ed-preview-10m" class="editor-btn" type="button" hidden></button>
+          <button id="ed-preview-15m" class="editor-btn" type="button" hidden></button>
+          <button id="ed-preview-full" class="editor-btn primary" type="button" hidden></button>
+        </div>
+      </div>
       <footer class="editor-status">
         <span id="ed-ref" class="editor-status-ref"></span>
         <span class="editor-status-mid">

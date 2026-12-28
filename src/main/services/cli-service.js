@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { app } = require('electron');
 
 const { DATA_DIR } = require('../utils/paths');
-const { FILE_EDITOR_MAX_BYTES, VERSION, EVENT_KINDS } = require('../../shared/constants');
+const { FILE_EDITOR_OPEN_MAX_BYTES, VERSION, EVENT_KINDS } = require('../../shared/constants');
 const logger = require('../utils/logger');
 const eventLogger = require('../utils/event-logger');
 
@@ -35,6 +35,8 @@ const JSON_MAX_BODY = 2 * 1024 * 1024;
 // JSON 格式化缩进：默认 4 空格（与 JSON 工具一致），`?indent=N` 可覆盖（0 = 紧凑单行）。
 const JSON_INDENT_DEFAULT = 4;
 const JSON_INDENT_MAX = 10;
+// `vessel json <file>` 读取的 JSON 文件上限（与内置编辑器体积限制无关）。
+const JSON_FILE_MAX_BYTES = 30 * 1024 * 1024;
 
 /* 工具清单（英文名）：CLI 统一用英文输出，不随界面语言变化；
    顺序与 renderer 的 tool-order.js 一致（渲染层从未上报时也按这个顺序列出）。 */
@@ -407,7 +409,7 @@ function jsonCommand(body, options) {
     try {
       const stat = fs.statSync(text);
       if (!stat.isFile()) return { code: 400, message: `Not a file: ${text}` };
-      if (stat.size > FILE_EDITOR_MAX_BYTES) return { code: 400, message: 'File is larger than 30 MB' };
+      if (stat.size > JSON_FILE_MAX_BYTES) return { code: 400, message: 'File is larger than 30 MB' };
       text = fs.readFileSync(text, 'utf8');
     } catch (err) {
       return { code: 404, message: `File not found: ${text}` };
@@ -705,7 +707,7 @@ function openEditor(body) {
     return { code: 404, message: `File not found: ${raw}` };
   }
   if (!stat.isFile()) return { code: 400, message: `Not a file: ${raw}` };
-  if (stat.size > FILE_EDITOR_MAX_BYTES) return { code: 400, message: 'File is larger than 30 MB' };
+  if (stat.size > FILE_EDITOR_OPEN_MAX_BYTES) return { code: 400, message: 'File is larger than 128 MB' };
   const win = wm.openStandaloneFileEditor({
     local: true,
     path: filePath,

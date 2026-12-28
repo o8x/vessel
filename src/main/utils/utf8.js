@@ -45,4 +45,26 @@ function decodeUtf8WithEscapes(input) {
   return out;
 }
 
-module.exports = { decodeUtf8WithEscapes };
+/* 截断的 UTF-8 前缀可能停在多字节字符中间：丢弃尾部不完整字符，避免解码出替换符。 */
+function trimIncompleteUtf8(buffer) {
+  const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || []);
+  const end = buf.length;
+  if (!end) return buf;
+  let i = end - 1;
+  let continuations = 0;
+  while (i >= 0 && (buf[i] & 0xc0) === 0x80 && continuations < 3) {
+    i -= 1;
+    continuations += 1;
+  }
+  if (i < 0) return buf;
+  const lead = buf[i];
+  let need = 0;
+  if (lead >= 0xc0 && lead < 0xe0) need = 2;
+  else if (lead >= 0xe0 && lead < 0xf0) need = 3;
+  else if (lead >= 0xf0 && lead < 0xf8) need = 4;
+  else return buf;
+  const have = end - i;
+  return have < need ? buf.subarray(0, i) : buf;
+}
+
+module.exports = { decodeUtf8WithEscapes, trimIncompleteUtf8 };

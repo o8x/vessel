@@ -1,8 +1,10 @@
 'use strict';
 
 /* Lightweight built-in editor window (CodeMirror 5). Opened from the file
-   manager for any text file ≤ 30 MB; reuses the file manager's SFTP session so
-   saving writes straight back to the remote file. Binary files open read-only. */
+   manager for any text file up to 128 MiB (default previews the first 3 MiB;
+   larger text files can switch to 10/15 MiB previews or load fully up to 30 MiB);
+   reuses the file manager's SFTP session so saving writes straight back to the
+   remote file. Binary files open read-only. */
 
 (function bootstrapFileEditor() {
   const i18n = window.ShipsI18n;
@@ -32,6 +34,13 @@
         loadFailed: '加载失败：{error}',
         saveFailed: '保存失败：{error}',
         binaryReadOnly: '二进制文件，已按只读文本打开（不会写回原文件）',
+        previewReadOnly: '大文件预览模式（只读）',
+        previewText: '仅加载前 {loaded} / 共 {total}（只读预览）',
+        previewLoad10: '加载 10MiB',
+        previewLoad15: '加载 15MiB',
+        previewLoadFull: '完整加载',
+        previewOpenVscode: '在 VS Code 中打开',
+        previewOpeningVscode: '正在用 VS Code 打开…',
         reloadConfirm: '文件已修改，确定放弃修改并重新加载？',
         saveAsTitle: '另存为（远端路径）',
         saveAsPlaceholder: '远端绝对路径，如 /home/user/file.txt',
@@ -68,7 +77,7 @@
         replacedAll: '已替换 {count} 处',
         openLocal: '打开本地文件',
         openLocalFailed: '打开失败：{error}',
-        openLocalTooLarge: '文件超过 30 MB，请在 VS Code 中打开',
+        openLocalTooLarge: '文件超过 128 MB，请在 VS Code 中打开',
         openLocalConfirm: '当前文件有未保存修改，确定放弃并打开其他文件？',
         preview: 'Markdown 预览',
         previewOn: '关闭预览',
@@ -158,6 +167,13 @@
         loadFailed: 'Load failed: {error}',
         saveFailed: 'Save failed: {error}',
         binaryReadOnly: 'Binary file opened read-only (changes are not written back)',
+        previewReadOnly: 'Large-file preview (read-only)',
+        previewText: 'Previewing first {loaded} of {total} (read-only)',
+        previewLoad10: 'Load 10MiB',
+        previewLoad15: 'Load 15MiB',
+        previewLoadFull: 'Load full file',
+        previewOpenVscode: 'Open in VS Code',
+        previewOpeningVscode: 'Opening in VS Code…',
         reloadConfirm: 'Discard changes and reload this file?',
         saveAsTitle: 'Save as (remote path)',
         saveAsPlaceholder: 'Absolute remote path, e.g. /home/user/file.txt',
@@ -194,7 +210,7 @@
         replacedAll: 'Replaced {count} occurrence(s)',
         openLocal: 'Open local file',
         openLocalFailed: 'Open failed: {error}',
-        openLocalTooLarge: 'File is larger than 30 MB; open it in VS Code',
+        openLocalTooLarge: 'File is larger than 128 MB; open it in VS Code',
         openLocalConfirm: 'This file has unsaved changes. Discard them and open another file?',
         preview: 'Markdown preview',
         previewOn: 'Hide preview',
@@ -355,6 +371,11 @@
     hex: document.getElementById('editor-hex'),
     lines: document.getElementById('ed-lines'),
     more: document.getElementById('ed-more'),
+    previewBar: document.getElementById('ed-preview-bar'),
+    previewText: document.getElementById('ed-preview-text'),
+    preview10: document.getElementById('ed-preview-10m'),
+    preview15: document.getElementById('ed-preview-15m'),
+    previewFull: document.getElementById('ed-preview-full'),
     fontSmaller: document.getElementById('ed-font-smaller'),
     fontBigger: document.getElementById('ed-font-bigger'),
     copyImage: document.getElementById('ed-copy-image'),
@@ -425,6 +446,12 @@
     binary: false,
     // 本地文件（终端内联命令 \v edit 创建）：读写走本地 fs，另存为拉起系统保存面板。
     local: false,
+    // 大文件预览：默认只加载前 3MiB（truncated=true 时只读，底部预览条可切换 10 / 15MiB 或完整加载）。
+    truncated: false,
+    previewLimit: 0,
+    loadedBytes: 0,
+    totalBytes: 0,
+    previewBusy: false,
     // 用户配置（持久化到 <数据目录>/editor-settings.json）：自动换行（默认开）/
     // 显示行号（默认开）/ 缩进空格数 / 字号（10–28px，默认 13）。
     wrap: true,
@@ -551,6 +578,55 @@
     if (value < 1024) return `${value} B`;
     if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
     return `${(value / 1024 / 1024).toFixed(2)} MB`;
+  }
+
+  function formatMiB(bytes) {
+    return `${((Number(bytes) || 0) / 1024 / 1024).toFixed(2)} MiB`;
+  }
+
+  function readOnlyNotice() {
+    if (state.binary) return i18n.t('editor.binaryReadOnly');
+    if (state.truncated) return i18n.t('editor.previewReadOnly');
+    return '';
+  }
+
+  /* 大文件预览条：仅当只加载了部分内容时显示，按文件大小提供 10MiB / 15MiB / 完整加载
+     （> 30MiB 时完整加载改为“在 VS Code 中打开”）。 */
+  function updatePreviewBar() {
+    if (!dom.previewBar) return;
+    const visible = Boolean(state.truncated);
+    dom.previewBar.hidden = !visible;
+    if (!visible) return;
+    const total = Number(state.totalBytes) || 0;
+    const loadedLimit = Number(state.previewLimit) || Number(state.loadedBytes) || 0;
+    const loaded = Math.min(total, loadedLimit || state.loadedBytes || 0);
+    if (dom.previewText) {
+      dom.previewText.textContent = i18n.t('editor.previewText', {
+        loaded: formatMiB(loaded),
+        total: formatMiB(total),
+      });
+    }
+    const busy = state.previewBusy || state.downloading;
+    const show10 = total >= PREVIEW_10M_BYTES && loadedLimit < PREVIEW_10M_BYTES;
+    const show15 = total >= PREVIEW_15M_BYTES && loadedLimit < PREVIEW_15M_BYTES;
+    if (dom.preview10) {
+      dom.preview10.hidden = !show10;
+      dom.preview10.textContent = i18n.t('editor.previewLoad10');
+      dom.preview10.disabled = busy;
+    }
+    if (dom.preview15) {
+      dom.preview15.hidden = !show15;
+      dom.preview15.textContent = i18n.t('editor.previewLoad15');
+      dom.preview15.disabled = busy;
+    }
+    if (dom.previewFull) {
+      const openInVscode = total > FULL_LOAD_MAX_BYTES;
+      dom.previewFull.hidden = false;
+      dom.previewFull.textContent = i18n.t(
+        openInVscode ? 'editor.previewOpenVscode' : 'editor.previewLoadFull'
+      );
+      dom.previewFull.disabled = busy;
+    }
   }
 
   /* ------------------------------ 远端文件读取进度 ------------------------------
@@ -899,6 +975,10 @@
   const FONT_MAX = C.EDITOR_FONT_MAX || 28;
   const FONT_DEFAULT = C.EDITOR_FONT_DEFAULT || 13;
   const FONT_HINT_MS = C.EDITOR_FONT_HINT_MS || 900;
+  const PREVIEW_DEFAULT_BYTES = C.FILE_EDITOR_PREVIEW_BYTES || 3 * 1024 * 1024;
+  const PREVIEW_10M_BYTES = C.FILE_EDITOR_PREVIEW_10M_BYTES || 10 * 1024 * 1024;
+  const PREVIEW_15M_BYTES = C.FILE_EDITOR_PREVIEW_15M_BYTES || 15 * 1024 * 1024;
+  const FULL_LOAD_MAX_BYTES = C.FILE_EDITOR_FULL_LOAD_MAX_BYTES || 30 * 1024 * 1024;
 
   function normalizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
@@ -1408,7 +1488,8 @@
     const h = state.hex;
     const cancelled = () => token !== h.loadToken;
     // 二进制文件按只读打开，hex 视图必须展示原始字节（文本是经过有损 UTF-8 解码的，不能再编码回去）。
-    if (state.binary && state.readOnly) {
+    // 大文件预览只展示已加载的前缀字节，不读取整文件。
+    if (state.binary && state.readOnly && !state.truncated) {
       if (h.rawBytes) return h.rawBytes;
       if (!window.ships.fileEditor || typeof window.ships.fileEditor.readBytes !== 'function') {
         throw new Error('readBytes unavailable');
@@ -1483,7 +1564,7 @@
         renderHexRows(true);
         updateToggleTips();
         applyReadOnlyState();
-        setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
+        setStatus(readOnlyNotice());
         renderStatus();
         if (state.find.visible) refreshFind();
         else refreshHexHighlights();
@@ -1560,7 +1641,7 @@
 
   function duplicateLine() {
     const cm = state.cm;
-    if (!cm || state.hex.on) return;
+    if (!cm || state.readOnly || state.hex.on) return;
     const cursor = cm.getCursor();
     const line = cm.getLine(cursor.line);
     cm.replaceRange(`\n${line}`, { line: cursor.line, ch: line.length });
@@ -1569,7 +1650,7 @@
 
   function deleteLine() {
     const cm = state.cm;
-    if (!cm || state.hex.on) return;
+    if (!cm || state.readOnly || state.hex.on) return;
     const cursor = cm.getCursor();
     const count = cm.lineCount();
     if (count <= 1) {
@@ -1590,7 +1671,7 @@
 
   function moveLine(direction) {
     const cm = state.cm;
-    if (!cm || state.hex.on) return;
+    if (!cm || state.readOnly || state.hex.on) return;
     const cursor = cm.getCursor();
     const target = cursor.line + direction;
     if (target < 0 || target >= cm.lineCount()) return;
@@ -1605,7 +1686,7 @@
 
   function toggleComment() {
     const cm = state.cm;
-    if (!cm || state.hex.on || typeof cm.toggleComment !== 'function') return;
+    if (!cm || state.readOnly || state.hex.on || typeof cm.toggleComment !== 'function') return;
     try {
       cm.toggleComment();
     } catch (err) {
@@ -1615,7 +1696,7 @@
 
   function trimTrailingWhitespace() {
     const cm = state.cm;
-    if (!cm || state.hex.on) return;
+    if (!cm || state.readOnly || state.hex.on) return;
     const total = cm.lineCount();
     let changed = 0;
     cm.operation(() => {
@@ -1673,6 +1754,12 @@
     if (state.hex.on) await setHexView(false);
     resetHexState();
     state.dirty = false;
+    state.truncated = false;
+    state.previewLimit = 0;
+    state.loadedBytes = 0;
+    state.totalBytes = 0;
+    state.readOnly = false;
+    updatePreviewBar();
     state.previewOn = false;
     if (state.previewTimer) {
       clearTimeout(state.previewTimer);
@@ -1718,7 +1805,9 @@
         : state.modeLabel || i18n.t('editor.plainText');
     }
     if (dom.eol) dom.eol.textContent = state.separatorLabel;
-    if (dom.size) dom.size.textContent = formatBytes(state.sizeBytes);
+    if (dom.size) {
+      dom.size.textContent = formatBytes(state.truncated ? state.totalBytes : state.sizeBytes);
+    }
     if (dom.state) {
       dom.state.textContent = state.statusText;
       dom.state.className = `editor-status-right${state.statusKind ? ` ${state.statusKind}` : ''}`;
@@ -1755,6 +1844,7 @@
   }
 
   function scheduleSize() {
+    if (state.truncated) return;
     if (state.sizeTimer) clearTimeout(state.sizeTimer);
     state.sizeTimer = setTimeout(() => {
       state.sizeTimer = null;
@@ -1883,6 +1973,13 @@
       return;
     }
     state.cm.setValue(normalize(result.content));
+    // 恢复副本是完整内容：退出大文件前缀预览态，恢复按二进制只读或可编辑状态。
+    state.truncated = false;
+    state.previewLimit = 0;
+    state.loadedBytes = state.cm.getValue('\n').length;
+    state.readOnly = state.binary;
+    updatePreviewBar();
+    applyReadOnlyState();
     syncDirty();
     closeRecovery();
     setStatus(i18n.t('editor.recoveryRestored', { time: formatBackupTime(item.time) }), 'is-success');
@@ -2261,7 +2358,7 @@
     const f = state.find;
     if (!state.cm || state.hex.on) return;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return;
     }
     if (!f.matches.length && !f.invalid) refreshFind();
@@ -2277,7 +2374,7 @@
     const f = state.find;
     if (!state.cm || state.hex.on) return;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return;
     }
     if (!f.matches.length && !f.invalid) refreshFind();
@@ -2353,19 +2450,146 @@
       if (button) button.disabled = state.readOnly || state.hex.on;
     }
     for (const button of [dom.undo, dom.redo]) {
-      if (button) button.disabled = state.hex.on;
+      if (button) button.disabled = state.readOnly || state.hex.on;
     }
+    updateToggleTips();
   }
 
-  /* 读取当前文件：远端文件读取期间显示实时进度条（本地文件是同步读取，不显示）。 */
-  async function readCurrentFile() {
-    if (state.local) return window.ships.fileEditor.read();
+  /* 读取当前文件：maxBytes 给定时只读前 N 字节（大文件预览）；远端显示实时进度条。 */
+  async function readCurrentFile(maxBytes) {
+    const rawLimit = Number(maxBytes);
+    const payload =
+      Number.isFinite(rawLimit) && rawLimit > 0 ? { maxBytes: Math.floor(rawLimit) } : undefined;
+    if (state.local) return window.ships.fileEditor.read(payload);
     showProgress();
     try {
-      return await window.ships.fileEditor.read();
+      return await window.ships.fileEditor.read(payload);
     } finally {
       hideProgress();
     }
+  }
+
+  function applyLoadedMeta(read, requestedLimit) {
+    const sep = detectSeparator(read.content);
+    state.separator = sep.separator;
+    state.separatorLabel = sep.label;
+    state.original = normalize(read.content);
+    const total = Number(read.size) || 0;
+    state.totalBytes = total;
+    state.sizeBytes = total;
+    const bytesRead = Number(read.bytesRead);
+    state.loadedBytes = Number.isFinite(bytesRead) ? bytesRead : state.original.length;
+    state.truncated = Boolean(read.truncated);
+    const limit = Number(requestedLimit);
+    state.previewLimit = state.truncated
+      ? Number.isFinite(limit) && limit > 0
+        ? Math.floor(limit)
+        : state.loadedBytes
+      : 0;
+    state.binary = Boolean(read.binary);
+    state.readOnly = Boolean(state.binary || state.truncated);
+    state.dirty = false;
+    state.dirtySent = true;
+    state.lastBackupContent = '';
+  }
+
+  function loadErrorMessage(read) {
+    const code = (read && read.error) || 'read';
+    if (code === 'too-large') return i18n.t('editor.openLocalTooLarge');
+    return i18n.t('editor.loadFailed', { error: code });
+  }
+
+  /* 用新的预览 / 完整内容重置现有编辑器（保留窗口，重置内容 / 撤销历史 / 滚动）。 */
+  async function loadIntoExistingEditor(limit, options) {
+    if (!state.cm) return false;
+    const opts = options || {};
+    let requested = Number(limit);
+    if (!Number.isFinite(requested) || requested < 0) requested = 0;
+    let read = await readCurrentFile(requested);
+    if (!read || !read.ok) {
+      setStatus(loadErrorMessage(read), 'is-error');
+      return false;
+    }
+    // 完整加载时若文件已增长到 > 30MiB，退回默认 3MiB 预览（> 30MiB 不完整加载）。
+    if (requested === 0 && !read.truncated && Number(read.size) > FULL_LOAD_MAX_BYTES) {
+      requested = PREVIEW_DEFAULT_BYTES;
+      read = await readCurrentFile(requested);
+      if (!read || !read.ok) {
+        setStatus(loadErrorMessage(read), 'is-error');
+        return false;
+      }
+    }
+    const keepHex = Boolean(opts.keepHex);
+    if (state.hex.on && !keepHex) await setHexView(false);
+    applyLoadedMeta(read, requested > 0 ? requested : 0);
+    clearBackups();
+    state.cm.setValue(state.original);
+    if (typeof state.cm.clearHistory === 'function') state.cm.clearHistory();
+    state.cm.setOption('readOnly', state.readOnly);
+    // 重置内容后同步清除主进程侧的未保存标记（例如 reload 放弃修改后）。
+    state.dirty = false;
+    state.dirtySent = true;
+    try {
+      window.ships.fileEditor.setDirty(false).catch(() => {});
+    } catch (err) {
+      /* ignore */
+    }
+    clearFindMarkers();
+    applyReadOnlyState();
+    updatePreviewBar();
+    updateToggleTips();
+    if (keepHex && state.hex.on) await refreshHexBytes();
+    if (state.find.visible) refreshFind();
+    renderStatus();
+    setStatus(readOnlyNotice());
+    return true;
+  }
+
+  async function loadPreviewAtLimit(limit) {
+    if (state.previewBusy) return;
+    state.previewBusy = true;
+    updatePreviewBar();
+    try {
+      await loadIntoExistingEditor(limit);
+    } finally {
+      state.previewBusy = false;
+      updatePreviewBar();
+    }
+  }
+
+  async function openOriginalInVSCode() {
+    if (state.downloading) return;
+    const api = window.ships && window.ships.fileEditor;
+    if (!api || typeof api.openOriginalInVSCode !== 'function') return;
+    state.downloading = true;
+    updatePreviewBar();
+    setStatus(i18n.t('editor.previewOpeningVscode'));
+    const remote = !state.local;
+    if (remote) showProgress();
+    let result = null;
+    try {
+      result = await api.openOriginalInVSCode();
+    } catch (err) {
+      result = { ok: false, error: err.message };
+    } finally {
+      if (remote) hideProgress();
+      state.downloading = false;
+      updatePreviewBar();
+    }
+    if (result && result.ok) {
+      setStatus(i18n.t('editor.openedVSCode', { path: result.path || state.path }), 'is-success');
+    } else {
+      setStatus(i18n.t('editor.downloadFailed', { error: (result && result.error) || 'error' }), 'is-error');
+    }
+  }
+
+  async function handlePreviewFull() {
+    if (state.previewBusy || state.downloading) return;
+    if (Number(state.totalBytes) > FULL_LOAD_MAX_BYTES) {
+      await openOriginalInVSCode();
+      return;
+    }
+    await loadPreviewAtLimit(0);
   }
 
   async function loadFile() {
@@ -2379,18 +2603,13 @@
     state.name = info.name || state.path.split('/').pop() || 'Untitled';
     state.reference = info.reference || state.path;
     state.local = Boolean(info.local);
-    const read = await readCurrentFile();
+    // 默认只读预览前 3MiB；≤ 3MiB 的文件会自然得到完整内容。
+    const read = await readCurrentFile(PREVIEW_DEFAULT_BYTES);
     if (!read || !read.ok) {
-      setStatus(i18n.t('editor.loadFailed', { error: (read && read.error) || 'read' }), 'is-error');
+      setStatus(loadErrorMessage(read), 'is-error');
       return;
     }
-    const sep = detectSeparator(read.content);
-    state.separator = sep.separator;
-    state.separatorLabel = sep.label;
-    state.original = normalize(read.content);
-    state.sizeBytes = Number(read.size) || 0;
-    state.binary = Boolean(read.binary);
-    state.readOnly = state.binary;
+    applyLoadedMeta(read, PREVIEW_DEFAULT_BYTES);
     state.mode = modeForName(state.name);
     state.modeLabel = labelForMode(state.mode, state.name);
     try {
@@ -2399,23 +2618,22 @@
       state.mode = '';
       state.modeLabel = i18n.t('editor.plainText');
     }
-    state.dirty = false;
-    state.dirtySent = true;
-    state.lastBackupContent = '';
     resetHexState();
     createEditor(state.mode, state.original);
     notifyDirty();
     applyReadOnlyState();
+    updatePreviewBar();
     // Markdown 文件默认打开预览（要求：打开 md 即可预览）；其他文件关闭预览。
     setPreview(isMarkdownFile());
-    setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
+    setStatus(readOnlyNotice());
+    renderStatus();
     void checkRecovery();
   }
 
   async function save() {
     if (!state.cm || state.saving) return false;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return false;
     }
     state.saving = true;
@@ -2467,7 +2685,7 @@
   function saveAs() {
     if (!state.cm) return;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return;
     }
     // 本地文件：拉起系统保存面板（Finder 样式）选位置，不弹路径输入框。
@@ -2486,7 +2704,7 @@
   async function saveAsTo(nextPath) {
     if (!state.cm || state.saving) return;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return;
     }
     const value = state.local ? '' : String(nextPath || '').trim();
@@ -2542,7 +2760,7 @@
   async function openInVSCode() {
     if (!state.cm || state.saving || state.downloading) return;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return;
     }
     state.downloading = true;
@@ -2561,7 +2779,7 @@
   async function downloadToLocal() {
     if (!state.cm || state.saving || state.downloading) return;
     if (state.readOnly) {
-      setStatus(i18n.t('editor.binaryReadOnly'));
+      setStatus(readOnlyNotice());
       return;
     }
     state.downloading = true;
@@ -2580,26 +2798,8 @@
   async function reload() {
     if (!state.cm) return;
     if (state.dirty && !window.confirm(i18n.t('editor.reloadConfirm'))) return;
-    const read = await readCurrentFile();
-    if (!read || !read.ok) {
-      setStatus(i18n.t('editor.loadFailed', { error: (read && read.error) || 'read' }), 'is-error');
-      return;
-    }
-    const sep = detectSeparator(read.content);
-    state.separator = sep.separator;
-    state.separatorLabel = sep.label;
-    state.original = normalize(read.content);
-    state.sizeBytes = Number(read.size) || 0;
-    state.binary = Boolean(read.binary);
-    state.readOnly = state.binary;
-    state.dirty = false;
-    state.dirtySent = true;
-    notifyDirty();
-    clearBackups();
-    state.cm.setValue(state.original);
-    applyReadOnlyState();
-    await refreshHexBytes();
-    setStatus(state.binary ? i18n.t('editor.binaryReadOnly') : '');
+    const limit = state.truncated && state.previewLimit ? state.previewLimit : 0;
+    await loadIntoExistingEditor(limit, { keepHex: true });
   }
 
   function setIconButton(button, icon, tipKey, iconSize) {
@@ -2639,8 +2839,9 @@
       dom.preview.disabled = !isMarkdownFile();
     }
     if (dom.copyImage) {
-      dom.copyImage.disabled = !state.previewOn;
-      dom.copyImage.style.opacity = state.previewOn ? '' : '0.4';
+      const enabled = state.previewOn && !state.readOnly;
+      dom.copyImage.disabled = !enabled;
+      dom.copyImage.style.opacity = enabled ? '' : '0.4';
     }
   }
 
@@ -2746,6 +2947,7 @@
     }
     setIconButton(dom.more, Icons.chevronDown, 'editor.more');
     updateToggleTips();
+    updatePreviewBar();
     if (dom.findInput) dom.findInput.setAttribute('aria-label', i18n.t('editor.findLabel'));
     if (dom.replaceInput) {
       dom.replaceInput.setAttribute('aria-label', i18n.t('editor.replaceLabel'));
@@ -3053,6 +3255,9 @@
     });
   }
   if (dom.wrap) dom.wrap.addEventListener('click', toggleWordWrap);
+  if (dom.preview10) dom.preview10.addEventListener('click', () => void loadPreviewAtLimit(PREVIEW_10M_BYTES));
+  if (dom.preview15) dom.preview15.addEventListener('click', () => void loadPreviewAtLimit(PREVIEW_15M_BYTES));
+  if (dom.previewFull) dom.previewFull.addEventListener('click', () => void handlePreviewFull());
 
   /* 查找 / 替换面板交互 */
   if (dom.findInput) {

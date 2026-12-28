@@ -3607,6 +3607,38 @@ body.editor-window {
   background: var(--color-surface-3);
   background-clip: padding-box;
 }
+/* 大文件预览条：固定于状态栏上方，仅当前内容为前缀预览时显示。 */
+.editor-preview-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  font-size: 12px;
+  color: var(--color-fg-muted);
+}
+.editor-preview-bar[hidden] {
+  display: none;
+}
+.editor-preview-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-preview-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.editor-preview-actions .editor-btn[hidden] {
+  display: none;
+}
 .editor-status {
   display: flex;
   flex: 0 0 auto;

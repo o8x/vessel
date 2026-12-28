@@ -7,7 +7,8 @@
 const fs = require('fs');
 const path = require('path');
 const { BrowserWindow, dialog, clipboard } = require('electron');
-const { IPC, FILE_EDITOR_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
+const { IPC, FILE_EDITOR_OPEN_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
+const { trimIncompleteUtf8 } = require('../utils/utf8');
 const wm = require('../window-manager');
 const sftp = require('../services/sftp-service');
 const vscode = require('../services/vscode-service');
@@ -29,18 +30,45 @@ function isFileManagerSender(event) {
   );
 }
 
-/* 本地临时文件：读 / 写直接走 fs，与 SFTP 无关。 */
-function readLocalText(filePath) {
+/* 本地临时文件：读 / 写直接走 fs，与 SFTP 无关。
+   maxBytes 给定时只读取前 N 字节（按 UTF-8 字符边界截断），返回完整文件大小与 truncated。 */
+function readLocalText(filePath, maxBytes) {
   try {
-    const data = fs.readFileSync(filePath);
-    const binary = data.subarray(0, 8192).includes(0);
-    let mtime = 0;
-    try {
-      mtime = fs.statSync(filePath).mtimeMs;
-    } catch (err) {
-      mtime = 0;
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return { ok: false, error: 'not-a-file', code: 'notAFile' };
+    if (stat.size > FILE_EDITOR_OPEN_MAX_BYTES) {
+      return { ok: false, error: 'too-large', code: 'tooLarge', size: stat.size };
     }
-    return { ok: true, content: data.toString('utf8'), size: data.length, mtime, binary };
+    const size = stat.size;
+    const rawLimit = Number(maxBytes);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(size, Math.floor(rawLimit)) : size;
+    const truncated = limit < size;
+    let data = Buffer.alloc(limit);
+    if (limit > 0) {
+      const fd = fs.openSync(filePath, 'r');
+      try {
+        let offset = 0;
+        while (offset < limit) {
+          const read = fs.readSync(fd, data, offset, limit - offset, offset);
+          if (!read) break;
+          offset += read;
+        }
+        if (offset < limit) data = data.subarray(0, offset);
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+    if (truncated) data = trimIncompleteUtf8(data);
+    const binary = data.subarray(0, 8192).includes(0);
+    return {
+      ok: true,
+      content: data.toString('utf8'),
+      size,
+      bytesRead: data.length,
+      truncated,
+      mtime: stat.mtimeMs,
+      binary,
+    };
   } catch (err) {
     return { ok: false, error: err.message, code: 'read' };
   }
@@ -60,8 +88,8 @@ function readLocalBytes(filePath, onProgress) {
         resolve({ ok: false, error: 'not-a-file', code: 'notAFile' });
         return;
       }
-      if (stat.size > FILE_EDITOR_MAX_BYTES) {
-        resolve({ ok: false, error: 'too-large', code: 'tooLarge' });
+      if (stat.size > FILE_EDITOR_OPEN_MAX_BYTES) {
+        resolve({ ok: false, error: 'too-large', code: 'tooLarge', size: stat.size });
         return;
       }
       const size = stat.size;
@@ -391,7 +419,7 @@ function registerFileEditorIpc(ipcMain) {
     try {
       const stat = fs.statSync(filePath);
       if (!stat.isFile()) return { ok: false, error: 'not-a-file' };
-      if (stat.size > FILE_EDITOR_MAX_BYTES) return { ok: false, error: 'too-large', size: stat.size };
+      if (stat.size > FILE_EDITOR_OPEN_MAX_BYTES) return { ok: false, error: 'too-large', size: stat.size };
     } catch (err) {
       return { ok: false, error: err.message };
     }
@@ -407,18 +435,26 @@ function registerFileEditorIpc(ipcMain) {
   });
 
   // 读取当前文件：远端文件走 SFTP 流式读取，过程中实时回传进度（渲染层显示进度条）。
-  ipcMain.handle(IPC.FILE_EDITOR_READ, (event) => {
+  // payload.maxBytes 给定时只读取前 N 字节（大文件预览）；返回完整 size 与 truncated。
+  ipcMain.handle(IPC.FILE_EDITOR_READ, (event, payload) => {
     const info = wm.getFileEditorInfoForWebContents(event.sender.id);
     if (!info) return { ok: false, error: 'forbidden' };
-    if (info.local) return readLocalText(info.path);
+    const rawLimit = Number(payload && payload.maxBytes);
+    const maxBytes = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 0;
+    if (info.local) return readLocalText(info.path, maxBytes);
     const sender = event.sender;
-    return sftp.readText(info.sessionId, info.path, (progress) => {
-      try {
-        sender.send(IPC.FILE_EDITOR_PROGRESS, progress);
-      } catch (err) {
-        /* 窗口已销毁：忽略本次进度 */
-      }
-    });
+    return sftp.readText(
+      info.sessionId,
+      info.path,
+      (progress) => {
+        try {
+          sender.send(IPC.FILE_EDITOR_PROGRESS, progress);
+        } catch (err) {
+          /* 窗口已销毁：忽略本次进度 */
+        }
+      },
+      { maxBytes }
+    );
   });
 
   // Hex 视图：读取当前文件原始字节（远端 / 本地都返回 base64，并按块回传进度）。
@@ -475,6 +511,37 @@ function registerFileEditorIpc(ipcMain) {
     });
   });
 
+
+  // 大文件预览的“在 VS Code 中打开”：打开原始文件而不是当前编辑器内容。
+  // 本地文件直接打开；远端文件先下载到下载目录（带进度）再用 VS Code 打开。
+  ipcMain.handle(IPC.FILE_EDITOR_OPEN_ORIGINAL_VSCODE, async (event) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false, error: 'forbidden' };
+    if (info.local) {
+      const opened = await vscode.openPath(info.path);
+      if (!opened || !opened.ok) {
+        return { ok: false, error: (opened && opened.error) || 'vscode-failed', path: info.path };
+      }
+      return { ok: true, path: info.path };
+    }
+    const sender = event.sender;
+    const downloaded = await sftp.download(info.sessionId, info.path, (progress) => {
+      try {
+        sender.send(IPC.FILE_EDITOR_PROGRESS, {
+          transferred: progress.transferred,
+          total: progress.total,
+        });
+      } catch (err) {
+        /* 窗口已销毁：忽略本次进度 */
+      }
+    });
+    if (!downloaded || !downloaded.ok) return downloaded || { ok: false, error: 'download-failed' };
+    const opened = await vscode.openPath(downloaded.path);
+    if (!opened || !opened.ok) {
+      return { ok: false, error: (opened && opened.error) || 'vscode-failed', path: downloaded.path };
+    }
+    return { ok: true, path: downloaded.path };
+  });
 
   // 从 VS Code 打开：把编辑器当前内容写成下载目录里的本地文件，再用 VS Code 打开
   //（不依赖再下载远端文件，也保证打开的是当前内容）。

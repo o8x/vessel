@@ -19,14 +19,15 @@ const proxyService = require('./proxy-service');
 const settings = require('./settings-service');
 const logger = require('../utils/logger');
 const eventLogger = require('../utils/event-logger');
-const { FILE_EDITOR_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
+const { FILE_EDITOR_OPEN_MAX_BYTES, EVENT_KINDS } = require('../../shared/constants');
+const { trimIncompleteUtf8 } = require('../utils/utf8');
 
 const READY_TIMEOUT_MS = 12000;
 const KEEPALIVE_MS = 15000;
 const DEFAULT_DOWNLOAD_DIR = '~/Downloads';
 const DEFAULT_IDENTITY = '~/.ssh/id_ed25519';
-// 内置编辑器读取上限（与 shared/constants.js 的 FILE_EDITOR_MAX_BYTES 一致，30 MB）。
-const EDITOR_READ_MAX_BYTES = FILE_EDITOR_MAX_BYTES;
+// 内置编辑器读取上限（与 shared/constants.js 的 FILE_EDITOR_OPEN_MAX_BYTES 一致，128 MiB）。
+const EDITOR_READ_MAX_BYTES = FILE_EDITOR_OPEN_MAX_BYTES;
 // 内置编辑器读取的分块大小（进度回调粒度）。
 const EDITOR_READ_CHUNK_SIZE = 64 * 1024;
 
@@ -837,17 +838,22 @@ function reference(id, remotePaths) {
   return { ok: true, references: list.map((item) => `${host}:${item}`) };
 }
 
-/* 内置编辑器读取：拒绝目录 / 超过 30M 的文件；二进制内容也允许打开，
+/* 内置编辑器读取：拒绝目录 / 超过 128MiB 的文件；二进制内容也允许打开，
    但以带 `binary` 标记的有损 UTF-8 文本返回，由渲染层按只读处理。
    `onProgress`（可选）：按已读字节数回调 `{ transferred, total }`，
-   供渲染层在打开 / 重新加载远端文件时显示实时进度条。 */
-function readText(id, remotePath, onProgress) {
+   供渲染层在打开 / 重新加载远端文件时显示实时进度条。
+   `options.maxBytes`（可选）：只读取前 N 字节（超过时按 UTF-8 字符边界截断），
+   返回 `truncated: true` 与完整文件大小 `size`。 */
+function readText(id, remotePath, onProgress, options) {
   const entry = get(id);
   if (!entry) return Promise.resolve({ ok: false, error: 'not-connected', code: 'not-connected' });
   const target = String(remotePath || '');
   if (!target) return Promise.resolve({ ok: false, error: 'no-path' });
   const sftp = entry.sftp;
   const report = typeof onProgress === 'function' ? onProgress : null;
+  const opts = options || {};
+  const rawLimit = Number(opts.maxBytes);
+  const maxBytes = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 0;
   return new Promise((resolve) => {
     sftp.stat(target, (statErr, attrs) => {
       if (statErr) {
@@ -860,14 +866,16 @@ function readText(id, remotePath, onProgress) {
       }
       const size = Number(attrs && attrs.size) || 0;
       if (size > EDITOR_READ_MAX_BYTES) {
-        resolve({ ok: false, error: 'too-large', code: 'tooLarge' });
+        resolve({ ok: false, error: 'too-large', code: 'tooLarge', size });
         return;
       }
       const mtime = (Number(attrs && attrs.mtime) || 0) * 1000;
-      // 先回报一次 0 / 总量：渲染层据此立刻切到确定进度（不必等第一块数据）。
-      if (report) report({ transferred: 0, total: size });
+      const limit = maxBytes > 0 ? Math.min(size, maxBytes) : size;
+      const truncated = limit < size;
+      // 先回报一次 0 / 本次读取总量：渲染层据此立刻切到确定进度（不必等第一块数据）。
+      if (report) report({ transferred: 0, total: limit });
       if (!size) {
-        resolve({ ok: true, content: '', size: 0, mtime, binary: false });
+        resolve({ ok: true, content: '', size: 0, bytesRead: 0, truncated: false, mtime, binary: false });
         return;
       }
       // 流式读取：按块累计并回报进度（readFile 一次性返回、没有中间进度）。
@@ -881,33 +889,51 @@ function readText(id, remotePath, onProgress) {
       };
       let stream = null;
       try {
-        stream = sftp.createReadStream(target, { highWaterMark: EDITOR_READ_CHUNK_SIZE });
+        const streamOptions = { highWaterMark: EDITOR_READ_CHUNK_SIZE };
+        if (truncated) {
+          streamOptions.start = 0;
+          // ssh2 的 end 为闭区间：读前 limit 字节。
+          streamOptions.end = limit - 1;
+        }
+        stream = sftp.createReadStream(target, streamOptions);
       } catch (err) {
         finish({ ok: false, error: err.message, code: 'read' });
         return;
       }
       stream.on('data', (chunk) => {
         // 复制一份：底层复用缓冲区，避免后续读取覆盖已收下的数据。
-        const buf = Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(chunk || '');
+        let buf = Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(chunk || '');
         if (!buf.length) return;
+        const remaining = limit - transferred;
+        if (remaining <= 0) return;
+        if (buf.length > remaining) buf = buf.subarray(0, remaining);
         chunks.push(buf);
         transferred += buf.length;
-        if (report) report({ transferred, total: size });
+        if (report) report({ transferred, total: limit });
       });
       stream.on('error', (err) => {
         finish({ ok: false, error: err.message, code: 'read' });
       });
       stream.on('end', () => {
-        const data = Buffer.concat(chunks, transferred);
+        let data = Buffer.concat(chunks, transferred);
+        if (truncated) data = trimIncompleteUtf8(data);
         const binary = data.subarray(0, 8192).includes(0);
-        logger.file(`[sftp] read ${target} (${data.length} bytes)`);
-        finish({ ok: true, content: data.toString('utf8'), size: data.length, mtime, binary });
+        logger.file(`[sftp] read ${target} (${data.length}${truncated ? ` / ${size}` : ''} bytes)`);
+        finish({
+          ok: true,
+          content: data.toString('utf8'),
+          size,
+          bytesRead: data.length,
+          truncated,
+          mtime,
+          binary,
+        });
       });
     });
   });
 }
 
-/* 内置编辑器 Hex 视图读取原始字节：返回 base64（只读、按块收集，拒绝目录 / 超过上限的文件）。
+/* 内置编辑器 Hex 视图读取原始字节：返回 base64（只读、按块收集，拒绝目录 / 超过 128MiB 的文件）。
    `onProgress`（可选）：按已读字节数回调 `{ transferred, total }`，供渲染层在切换 Hex 视图时
    显示实时进度条（与 readText 同一套事件）。 */
 function readBytes(id, remotePath, onProgress) {
