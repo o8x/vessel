@@ -104,6 +104,7 @@
         fontBigger: '放大字号',
         fontSmaller: '缩小字号',
         fontReset: '重置字号',
+        resetDefaults: '重置为默认配置',
         copyImage: '导出图片',
         copiedImage: '已复制为图片',
         copyImageFailed: '复制图片失败：{error}',
@@ -229,6 +230,7 @@
         fontBigger: 'Increase font size',
         fontSmaller: 'Decrease font size',
         fontReset: 'Reset font size',
+        resetDefaults: 'Reset to defaults',
         copyImage: 'Export image',
         copiedImage: 'Copied as image',
         copyImageFailed: 'Copy image failed: {error}',
@@ -337,6 +339,7 @@
 
   const dom = {
     title: document.getElementById('editor-window-title'),
+    titleFontSize: document.getElementById('editor-font-size-hint'),
     host: document.getElementById('editor-host'),
     open: document.getElementById('ed-open'),
     save: document.getElementById('ed-save'),
@@ -422,13 +425,17 @@
     binary: false,
     // 本地文件（终端内联命令 \v edit 创建）：读写走本地 fs，另存为拉起系统保存面板。
     local: false,
-    wrap: false,
-    // 显示行号（默认开）与 Markdown 预览（打开 / 另存为 .md 时自动开启）。
+    // 用户配置（持久化到 <数据目录>/editor-settings.json）：自动换行（默认开）/
+    // 显示行号（默认开）/ 缩进空格数 / 字号（10–28px，默认 13）。
+    wrap: true,
     lineNumbers: true,
+    tabSize: 2,
+    fontSize: 13,
+    // 调整字号后在标题上临时显示的字号（如 "15px"），约 900ms 后自动消失。
+    fontSizeHint: '',
+    fontSizeHintTimer: null,
     previewOn: false,
     previewTimer: null,
-    // 编辑器字号（Cmd +/- 调整，仅当前窗口生效）。
-    fontSize: 13,
     statusText: '',
     statusKind: '',
     // 文件读取进度（打开 / 重新加载 / 切换 Hex 视图时显示进度条）。
@@ -881,32 +888,126 @@
 
   /* ------------------------------ 编辑器命令 ------------------------------ */
 
-  const FONT_MIN = 10;
-  const FONT_MAX = 28;
+  const C = window.ShipsConstants || {};
+  const DEFAULT_SETTINGS = C.EDITOR_DEFAULTS || {
+    fontSize: 13,
+    lineNumbers: true,
+    wordWrap: true,
+    tabSize: 2,
+  };
+  const FONT_MIN = C.EDITOR_FONT_MIN || 10;
+  const FONT_MAX = C.EDITOR_FONT_MAX || 28;
+  const FONT_DEFAULT = C.EDITOR_FONT_DEFAULT || 13;
+  const FONT_HINT_MS = C.EDITOR_FONT_HINT_MS || 900;
 
-  function setLineNumbers(on) {
-    state.lineNumbers = Boolean(on);
-    if (state.cm) state.cm.setOption('lineNumbers', state.lineNumbers);
+  function normalizeSettings(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const num = Number(src.fontSize);
+    const fontSize = Number.isFinite(num)
+      ? Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(num)))
+      : FONT_DEFAULT;
+    return {
+      fontSize,
+      lineNumbers: typeof src.lineNumbers === 'boolean' ? src.lineNumbers : DEFAULT_SETTINGS.lineNumbers,
+      wordWrap: typeof src.wordWrap === 'boolean' ? src.wordWrap : DEFAULT_SETTINGS.wordWrap,
+      tabSize: Number(src.tabSize) === 4 ? 4 : DEFAULT_SETTINGS.tabSize,
+    };
+  }
+
+  function persistSettings(patch) {
+    const api = window.ships && window.ships.fileEditor;
+    if (!api || typeof api.setSettings !== 'function') return;
+    api.setSettings(patch).catch(() => {});
+  }
+
+  /* 应用一份完整的用户配置到当前窗口（启动读取 / 配置变更广播 / 重置后调用）。 */
+  function applySettings(raw) {
+    const next = normalizeSettings(raw);
+    state.fontSize = next.fontSize;
+    state.lineNumbers = next.lineNumbers;
+    state.wrap = next.wordWrap;
+    state.tabSize = next.tabSize;
+    applyFontSize();
+    if (state.cm) {
+      state.cm.setOption('lineNumbers', state.lineNumbers);
+      state.cm.setOption('lineWrapping', state.wrap);
+      state.cm.setOption('tabSize', state.tabSize);
+      state.cm.setOption('indentUnit', state.tabSize);
+    }
     updateToggleTips();
   }
 
+  function resetEditorSettings() {
+    applySettings(DEFAULT_SETTINGS);
+    const api = window.ships && window.ships.fileEditor;
+    if (!api || typeof api.resetSettings !== 'function') return;
+    api
+      .resetSettings()
+      .then((result) => {
+        if (result && result.ok && result.settings) applySettings(result.settings);
+      })
+      .catch(() => {});
+  }
+
+  function showFontSizeHint(value) {
+    state.fontSizeHint = `${value}px`;
+    if (state.fontSizeHintTimer) clearTimeout(state.fontSizeHintTimer);
+    state.fontSizeHintTimer = setTimeout(() => {
+      state.fontSizeHintTimer = null;
+      state.fontSizeHint = '';
+      renderStatus();
+    }, FONT_HINT_MS);
+    renderStatus();
+  }
+
+  function setLineNumbers(on) {
+    const value = Boolean(on);
+    state.lineNumbers = value;
+    if (state.cm) state.cm.setOption('lineNumbers', state.lineNumbers);
+    updateToggleTips();
+    persistSettings({ lineNumbers: value });
+  }
+
   function setTabSize(size) {
-    if (!state.cm) return;
-    const value = Number(size) === 4 ? 4 : 2;
-    state.cm.setOption('tabSize', value);
-    state.cm.setOption('indentUnit', value);
+    const value = Number(size) === 4 ? 4 : DEFAULT_SETTINGS.tabSize;
+    state.tabSize = value;
+    if (state.cm) {
+      state.cm.setOption('tabSize', value);
+      state.cm.setOption('indentUnit', value);
+    }
+    persistSettings({ tabSize: value });
+  }
+
+  function setWordWrap(on) {
+    const value = Boolean(on);
+    state.wrap = value;
+    if (state.cm) state.cm.setOption('lineWrapping', value);
+    updateToggleTips();
+    persistSettings({ wordWrap: value });
+  }
+
+  function toggleWordWrap() {
+    setWordWrap(!state.wrap);
   }
 
   function zoomFont(delta) {
     const next = Math.max(FONT_MIN, Math.min(FONT_MAX, state.fontSize + delta));
-    if (next === state.fontSize) return;
-    state.fontSize = next;
-    applyFontSize();
+    if (next !== state.fontSize) {
+      state.fontSize = next;
+      applyFontSize();
+      persistSettings({ fontSize: state.fontSize });
+    }
+    // 点击 / 快捷键调整后在标题上临时显示当前字号。
+    showFontSizeHint(state.fontSize);
   }
 
   function resetFontSize() {
-    state.fontSize = 13;
-    applyFontSize();
+    if (state.fontSize !== FONT_DEFAULT) {
+      state.fontSize = FONT_DEFAULT;
+      applyFontSize();
+      persistSettings({ fontSize: state.fontSize });
+    }
+    showFontSizeHint(state.fontSize);
   }
 
   function applyFontSize() {
@@ -1643,9 +1744,14 @@
       dom.pos.textContent = '';
     }
     const windowTitle = `${state.dirty ? '* ' : ''}${state.name || 'Vessel Editor'} — Vessel Editor`;
-    document.title = windowTitle;
-    // 模态标题栏与窗口标题保持一致（文件名 + 未保存标记）。
+    // 刚调整字号时在窗口标题末尾临时带上字号（如 "· 15px"）。
+    document.title = state.fontSizeHint ? `${windowTitle} · ${state.fontSizeHint}` : windowTitle;
+    // 模态标题栏与窗口标题保持一致（文件名 + 未保存标记）；字号提示单独显示在标题旁，避免长文件名截断。
     if (dom.title) dom.title.textContent = windowTitle;
+    if (dom.titleFontSize) {
+      dom.titleFontSize.textContent = state.fontSizeHint || '';
+      dom.titleFontSize.hidden = !state.fontSizeHint;
+    }
   }
 
   function scheduleSize() {
@@ -1796,8 +1902,8 @@
       lineNumbers: state.lineNumbers,
       lineWrapping: wrap,
       readOnly: state.readOnly,
-      tabSize: 2,
-      indentUnit: 2,
+      tabSize: state.tabSize,
+      indentUnit: state.tabSize,
       indentWithTabs: false,
       matchBrackets: true,
       autoCloseBrackets: true,
@@ -2568,7 +2674,12 @@
       { separator: true },
       { label: i18n.t('editor.indent2'), run: () => setTabSize(2) },
       { label: i18n.t('editor.indent4'), run: () => setTabSize(4) },
-      { label: i18n.t('editor.linesOff'), run: () => setLineNumbers(!state.lineNumbers) },
+      {
+        label: i18n.t(state.lineNumbers ? 'editor.linesOff' : 'editor.linesOn'),
+        run: () => setLineNumbers(!state.lineNumbers),
+      },
+      { separator: true },
+      { label: i18n.t('editor.resetDefaults'), run: resetEditorSettings },
     ];
   }
 
@@ -2623,6 +2734,7 @@
     setIconButton(dom.preview, Icons.eye, 'editor.preview');
     setIconButton(dom.hexButton, Icons.hex, 'editor.hexViewOn');
     setIconButton(dom.lines, Icons.hash, 'editor.linesOff');
+    setIconButton(dom.wrap, Icons.wrap, 'editor.wrapOn');
     setIconButton(dom.copyImage, Icons.image, 'editor.copyImage');
     if (dom.fontSmaller) {
       dom.fontSmaller.setAttribute('data-tip', i18n.t('editor.fontSmaller'));
@@ -2817,6 +2929,10 @@
         run: hexOn ? selectAllHex : selectAllText,
       },
       { label: i18n.t('editor.findAction'), run: () => openFind(false) },
+      {
+        label: i18n.t(state.wrap ? 'editor.wrapOff' : 'editor.wrapOn'),
+        run: toggleWordWrap,
+      },
       { separator: true },
       {
         label: i18n.t('editor.copyAsHex'),
@@ -2936,11 +3052,7 @@
       if (href && window.ships.openExternal) window.ships.openExternal(href);
     });
   }
-  dom.wrap.addEventListener('click', () => {
-    state.wrap = !state.wrap;
-    if (state.cm) state.cm.setOption('lineWrapping', state.wrap);
-    updateToggleTips();
-  });
+  if (dom.wrap) dom.wrap.addEventListener('click', toggleWordWrap);
 
   /* 查找 / 替换面板交互 */
   if (dom.findInput) {
@@ -3125,9 +3237,19 @@
     i18n.setLocale((settings && settings.locale) || 'zh');
     window.ShipsTheme.set({ theme: 'light', accent: (settings && settings.accent) || '#2e6bfc' });
     applyLocale();
+    // 读取编辑器用户配置（<数据目录>/editor-settings.json），创建编辑器前应用。
+    try {
+      const stored = await window.ships.fileEditor.getSettings();
+      applySettings(stored && stored.ok ? stored.settings : DEFAULT_SETTINGS);
+    } catch (err) {
+      applySettings(DEFAULT_SETTINGS);
+    }
     await loadFile();
     applyLocale();
     startBackupTimer();
+    if (window.ships.fileEditor && typeof window.ships.fileEditor.onSettingsChanged === 'function') {
+      window.ships.fileEditor.onSettingsChanged((next) => applySettings(next));
+    }
     window.ships.onSettingsChanged((next) => {
       i18n.setLocale((next && next.locale) || 'zh');
       window.ShipsTheme.set({ theme: 'light', accent: (next && next.accent) || '#2e6bfc' });

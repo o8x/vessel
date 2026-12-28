@@ -12,6 +12,7 @@ const wm = require('../window-manager');
 const sftp = require('../services/sftp-service');
 const vscode = require('../services/vscode-service');
 const editorBackup = require('../services/editor-backup-service');
+const editorSettings = require('../services/editor-settings-service');
 const logger = require('../utils/logger');
 const eventLogger = require('../utils/event-logger');
 
@@ -516,6 +517,30 @@ function registerFileEditorIpc(ipcMain) {
     if (!info) return { ok: false };
     wm.setFileEditorDirty(event.sender.id, Boolean(payload && payload.dirty));
     return { ok: true };
+  });
+
+  // 编辑器用户配置（<数据目录>/editor-settings.json）：字号 / 行号 / 自动换行 / 缩进。
+  // 只接受编辑器窗口请求；变更后广播给所有已打开的编辑器窗口以保持同步。
+  ipcMain.handle(IPC.FILE_EDITOR_SETTINGS_GET, (event) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false, error: 'forbidden' };
+    return { ok: true, settings: editorSettings.get() };
+  });
+
+  ipcMain.handle(IPC.FILE_EDITOR_SETTINGS_SET, (event, payload) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false, error: 'forbidden' };
+    const settings = editorSettings.set(payload);
+    wm.broadcastToFileEditors(IPC.FILE_EDITOR_SETTINGS_CHANGED, settings);
+    return { ok: true, settings };
+  });
+
+  ipcMain.handle(IPC.FILE_EDITOR_SETTINGS_RESET, (event) => {
+    const info = wm.getFileEditorInfoForWebContents(event.sender.id);
+    if (!info) return { ok: false, error: 'forbidden' };
+    const settings = editorSettings.reset();
+    wm.broadcastToFileEditors(IPC.FILE_EDITOR_SETTINGS_CHANGED, settings);
+    return { ok: true, settings };
   });
 
   // 本地恢复副本：有未保存修改时由渲染层定时写入，最多保留最近 5 份。

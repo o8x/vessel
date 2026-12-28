@@ -68,6 +68,18 @@ window.ShipsConstants = {
   HEX_TEXT_ENCODE_CHUNK_CHARS: 512 * 1024, // 文本字符数
   // 内置编辑器：有未保存修改时，每隔该时长在本地保存一份恢复副本（仅保留最近 5 份）。
   EDITOR_BACKUP_INTERVAL_MS: 30000,
+  // 内置编辑器用户配置（<数据目录>/editor-settings.json）默认值与字号范围。
+  EDITOR_FONT_MIN: 10,
+  EDITOR_FONT_MAX: 28,
+  EDITOR_FONT_DEFAULT: 13,
+  EDITOR_DEFAULTS: Object.freeze({
+    fontSize: 13,
+    lineNumbers: true,
+    wordWrap: true,
+    tabSize: 2,
+  }),
+  // 编辑器调整字号后标题栏临时显示字号的时长（毫秒）。
+  EDITOR_FONT_HINT_MS: 900,
   // 已知非文本 / 二进制类型：无论体积多大都**不**在内置编辑器里打开（直接下载到本地、
   // 在系统文件管理器中定位），也不允许用 VS Code 打开。
   NON_TEXT_EXTENSIONS: [

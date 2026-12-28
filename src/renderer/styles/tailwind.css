@@ -3309,6 +3309,18 @@ body.editor-window {
   flex-direction: column;
   height: 100vh;
 }
+/* 标题栏里临时显示的字号（调整字号后约 900ms 自动隐藏；独立于标题，长文件名时也不会被省略号截掉）。 */
+.editor-title-font-hint {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-fg-muted);
+}
+.editor-title-font-hint[hidden] {
+  display: none;
+}
 .editor-toolbar {
   display: flex;
   flex: 0 0 auto;

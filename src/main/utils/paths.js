@@ -29,6 +29,8 @@ const FILE_WINDOW_LAYOUT_FILE = path.join(DATA_DIR, 'file-window-layout.json');
 const CD_HISTORY_FILE = path.join(DATA_DIR, 'cd-history.json');
 // SSH「上次使用」：最近连接过的主机别名（见 ssh-recent-service）。
 const SSH_RECENT_FILE = path.join(DATA_DIR, 'ssh-recent.json');
+// 内置编辑器用户配置（字号 / 行号 / 自动换行 / 缩进），独立 JSON 文件。
+const EDITOR_SETTINGS_FILE = path.join(DATA_DIR, 'editor-settings.json');
 // 内置编辑器的本地恢复副本：每个文件一个 JSON（最多 5 份，见 file-editor-ipc）。
 const EDITOR_BACKUP_DIR = path.join(DATA_DIR, 'editor-backups');
 // 营养成分 / TDEE 工具保存的商品记录与 TDEE 输入（非机密 JSON）。
@@ -87,6 +89,7 @@ const DATA_FILES = [
   CD_HISTORY_FILE,
   SSH_RECENT_FILE,
   NUTRIENT_FILE,
+  EDITOR_SETTINGS_FILE,
   EDITOR_BACKUP_DIR,
   LOG_DIR,
 ];
@@ -113,6 +116,7 @@ module.exports = {
   CD_HISTORY_FILE,
   SSH_RECENT_FILE,
   NUTRIENT_FILE,
+  EDITOR_SETTINGS_FILE,
   EDITOR_BACKUP_DIR,
   LOG_DIR,
   EVENT_LOG_FILE,

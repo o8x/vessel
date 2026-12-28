@@ -28,6 +28,7 @@
 | `cd-history.json` | 同上目录 | `{ [“用户名@主机”]: string[] }`（文件面板每个 ssh 目标最近 cd 到的远端目录，去重、越新越靠前、最多 `CD_HISTORY_MAX` = 10 条） | 持久；仅记录通过 cd 到达的目录（终端跟随 / `cd 到此目录` 按钮 / 点历史条目），手动浏览不记录；「清理数据」可删除 |
 | `ssh-recent.json` | 同上目录 | `{ entries: string[] }`（SSH「上次使用」：最近连接过的主机别名，去重、越新越靠前、最多 `SSH_RECENT_MAX` = 3 条，来自 `package.json` 的 `vessel.sshRecentMax`；读取与写入都会截断到上限，旧数据超出时也只展示最近 3 条） | 持久；每次连接主机（`ssh:connect` / `ssh:quick-connect`）时写入，主机从 config 删除时移除对应条目；「清理数据」可删除 |
 | `editor-backups/*.json` | `<数据目录>/editor-backups/` | 内置编辑器的本地恢复副本：每个文件（本地路径，或「远端目标 + 路径」的哈希）一个 JSON 数组，元素为 `{ id, time, size, name, content }`，按时间倒序、最多保留 **5** 份（`file-editor:backup` 写入，正常保存后清空） | 持久；仅在有未保存修改时每 30s 写入一份（内容未变化则跳过）；文件权限 0600；用于意外退出后按时间恢复 |
+| `editor-settings.json` | 同上目录（`DATA_DIR`，即设置 → 数据 显示的数据文件夹） | 内置编辑器用户配置：`{ fontSize, lineNumbers, wordWrap, tabSize }`（`fontSize` 10–28px、默认 13；`lineNumbers` 布尔、默认 `true`；`wordWrap` 布尔、默认 `true`；`tabSize` 2 / 4、默认 2；读取时越界 / 非法值自动归一） | 持久；在编辑器改动任一配置（字号 / 行号 / 自动换行 / 缩进）或「更多命令 → 重置为默认配置」时写入（`file-editor:settings-set` / `file-editor:settings-reset`，写入后广播到所有已打开的编辑器窗口实时生效）；启动时随数据文件清单打印到日志 |
 | 剪贴板历史 | 内存（不落盘） | 最近 5 条 `{ id, type, text?, thumb?, width?, height?, truncated?, at }` | 随进程退出丢失 |
 | `~/.ssh/config` | 用户主目录 | 标准 OpenSSH 配置；**分组用一行注释 `# group: <名称>` 标记**（紧随其后的 Host 属于该分组，直到下一个标记；未标记的属「未分组」；ssh 忽略注释，不影响连接） | 由设置内 SSH 管理读写；未加密（非机密） |
 | `bin/vessel` / `bin/_vessel` | `<数据目录>/bin/` | CLI 主脚本（`#!/bin/sh`，0755）与 zsh 补全（`_vessel`，0644）；由设置 → 数据 →「安装 CLI」从应用内 `assets/cli/vessel.sh` / `assets/cli/_vessel` 复制而来（见 §5.3） | 持久；仅用户主动安装时写入，重新安装覆盖 |
@@ -119,6 +120,9 @@
 | `file-editor:download` | `{ content, name? }` | `{ ok, path?, name?, error? }` | 编辑器「下载到本地」：把编辑器当前内容写成本地文件到设置的下载目录（同名自动加 ` (n)`）；只接受来自编辑器窗口的请求 |
 | `file-editor:close-all` | — | `{ ok, closed }` | 关闭发起窗口打开的所有编辑器窗口（文件管理器销毁 / 断开 / 切换目标时调用）；只接受终端窗口 / 独立文件窗口的请求 |
 | `file-editor:set-dirty` | `{ dirty }` | `{ ok }` | 编辑器把「是否有未保存修改」同步给主进程；有未保存修改时关闭窗口先弹二次确认（取消 / 不保存退出）；**选择「不保存退出」会一并删除该文件的恢复副本**，只接受来自编辑器窗口的请求 |
+| `file-editor:settings-get` | — | `{ ok, settings }` | 读取内置编辑器用户配置（`editor-settings.json`，见 §5.1；字段缺失 / 越界时归一为默认值）；只接受来自编辑器窗口的请求 |
+| `file-editor:settings-set` | `{ fontSize?, lineNumbers?, wordWrap?, tabSize? }` | `{ ok, settings }` | 合并写入编辑器用户配置（`fontSize` 10–28、`tabSize` 只接受 2 / 4、其余布尔），写盘后向所有已打开的编辑器窗口广播 `file-editor:settings-changed`；只接受来自编辑器窗口的请求 |
+| `file-editor:settings-reset` | — | `{ ok, settings }` | 把编辑器用户配置恢复默认值（`fontSize: 13`、`lineNumbers: true`、`wordWrap: true`、`tabSize: 2`）并写入 `editor-settings.json`、广播到所有编辑器窗口；只接受来自编辑器窗口的请求 |
 | `file-editor:backup` | `{ content }` | `{ ok, count?, skipped?, error? }` | 写入当前文件的本地恢复副本（`<数据目录>/editor-backups/<key>.json`，最多 5 份；内容与最新一份相同则 `skipped:true`）；只接受来自编辑器窗口的请求 |
 | `file-editor:backups` | — | `{ ok, items: [{ id, time, size, name }] }` | 列出当前文件的恢复副本元数据（按时间倒序），打开文件后据此提示是否恢复；只接受来自编辑器窗口的请求 |
 | `file-editor:backup-read` | `{ id }` | `{ ok, content, time, size }` | 读取指定恢复副本的内容（恢复到编辑器）；只接受来自编辑器窗口的请求 |
@@ -227,6 +231,7 @@
 | `terminal:zoom-state` | `{ zoomed: boolean }` | 主进程因用户在最小化态手动改尺寸而退出双击切换态时下发 `{ zoomed: false }`，渲染层据此恢复临时字号与内嵌文件管理（见 §3.8-2）；只发给对应终端窗口 |
 | `sftp:progress` | `{ id, direction: 'upload' \| 'download', name, transferred, total }` | SFTP 上传 / 下载进度，只发给发起该操作、拥有该会话的窗口（渲染层在状态栏显示进度条） |
 | `file-editor:progress` | `{ transferred, total }` | 内置编辑器**读取文件 / Hex 视图读取原始字节**的实时进度（`transferred` = 已读字节、`total` = 文件总字节；空文件为 `0 / 0`），只发给发起读取的编辑器窗口（渲染层在工具栏下方显示进度条；切换 Hex 视图时的字节转换进度由渲染层在同一条进度条中显示） |
+| `file-editor:settings-changed` | `{ fontSize, lineNumbers, wordWrap, tabSize }` | 内置编辑器用户配置变更（`file-editor:settings-set` / `file-editor:settings-reset` 触发），广播到所有已打开的编辑器窗口，实时应用新配置 |
 | `transfer-window:open` | `{ target?, path?, rightTarget?, rightPath? }` | `{ ok }` | 打开 / 聚焦文件传输窗口（穿梭框）；`target` = **左侧栏**的 SSH 目标，`path` = 左侧栏初始目录（文件管理器右键「文件传输」时传入当前连接与目录）；`rightTarget` / `rightPath` = 右侧栏的 SSH 目标与目录（内嵌面板「分离为独立窗口」时传入，窗口会自动选中右侧连接）；窗口已打开时改为向其下发 `transfer-window:locate` 定位 |
 | `transfer-window:info` | — | `{ ok, target, path, rightTarget, rightPath, settings }` | 传输窗口读取自身的初始连接 / 目录（含右侧）与当前设置（仅传输窗口可调用） |
 | `transfer-window:close` | — | `{ ok }` | 关闭传输窗口（仅传输窗口可调用） |

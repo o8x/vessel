@@ -2556,6 +2556,13 @@ function broadcast(channel, payload) {
   }
 }
 
+/* 内置编辑器配置变更：广播到所有已打开的编辑器窗口，保持多个窗口同步。 */
+function broadcastToFileEditors(channel, payload) {
+  for (const win of fileEditorWindows) {
+    if (!win.isDestroyed()) win.webContents.send(channel, payload);
+  }
+}
+
 // 设置 → 终端 → 窗口大小：改完立即作用到已打开的终端窗口。
 settings.on('changed', (_data, keys) => {
   if (!Array.isArray(keys)) {
@@ -2713,5 +2720,6 @@ module.exports = {
   activateManagedWindow,
   destroyManagedWindow,
   broadcast,
+  broadcastToFileEditors,
   applyVibrancy,
 };
