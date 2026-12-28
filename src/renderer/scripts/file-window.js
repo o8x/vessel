@@ -50,7 +50,7 @@
     },
   });
 
-  // 独立文件窗口使用**原生标题栏 / 红绿灯**，字号固定 14px，
+  // 独立文件窗口使用**原生标题栏 / 红绿灯**，字号固定 15px，
   // 不再跟随终端设置，也不支持 Cmd +/- 缩放（字号变量见 styles/tailwind.css 的 body.file-window）。
   const formEl = document.getElementById('file-ssh-form');
   const rootEl = document.getElementById('file-root');

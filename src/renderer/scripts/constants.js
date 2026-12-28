@@ -74,8 +74,11 @@ window.ShipsConstants = {
   EDITOR_FONT_MIN: 10,
   EDITOR_FONT_MAX: 28,
   EDITOR_FONT_DEFAULT: 13,
+  // Hex 视图独立字号：默认 / 重置基准为 15px，不与文本编辑器字号同步。
+  EDITOR_HEX_FONT_DEFAULT: 15,
   EDITOR_DEFAULTS: Object.freeze({
     fontSize: 13,
+    hexFontSize: 15,
     lineNumbers: true,
     wordWrap: true,
     tabSize: 2,

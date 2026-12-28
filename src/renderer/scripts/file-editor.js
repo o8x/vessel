@@ -453,11 +453,13 @@
     totalBytes: 0,
     previewBusy: false,
     // 用户配置（持久化到 <数据目录>/editor-settings.json）：自动换行（默认开）/
-    // 显示行号（默认开）/ 缩进空格数 / 字号（10–28px，默认 13）。
+    // 显示行号（默认开）/ 缩进空格数 / 文本字号（10–28px，默认 13）/
+    // Hex 视图独立字号（10–28px，默认 / 基准 15，不与文本编辑器同步）。
     wrap: true,
     lineNumbers: true,
     tabSize: 2,
     fontSize: 13,
+    hexFontSize: 15,
     // 调整字号后在标题上临时显示的字号（如 "15px"），约 900ms 后自动消失。
     fontSizeHint: '',
     fontSizeHintTimer: null,
@@ -967,6 +969,7 @@
   const C = window.ShipsConstants || {};
   const DEFAULT_SETTINGS = C.EDITOR_DEFAULTS || {
     fontSize: 13,
+    hexFontSize: 15,
     lineNumbers: true,
     wordWrap: true,
     tabSize: 2,
@@ -974,20 +977,25 @@
   const FONT_MIN = C.EDITOR_FONT_MIN || 10;
   const FONT_MAX = C.EDITOR_FONT_MAX || 28;
   const FONT_DEFAULT = C.EDITOR_FONT_DEFAULT || 13;
+  const HEX_FONT_DEFAULT = C.EDITOR_HEX_FONT_DEFAULT || 15;
   const FONT_HINT_MS = C.EDITOR_FONT_HINT_MS || 900;
   const PREVIEW_DEFAULT_BYTES = C.FILE_EDITOR_PREVIEW_BYTES || 3 * 1024 * 1024;
   const PREVIEW_10M_BYTES = C.FILE_EDITOR_PREVIEW_10M_BYTES || 10 * 1024 * 1024;
   const PREVIEW_15M_BYTES = C.FILE_EDITOR_PREVIEW_15M_BYTES || 15 * 1024 * 1024;
   const FULL_LOAD_MAX_BYTES = C.FILE_EDITOR_FULL_LOAD_MAX_BYTES || 30 * 1024 * 1024;
 
+  function clampFontSize(value, fallback) {
+    const num = Number(value);
+    return Number.isFinite(num)
+      ? Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(num)))
+      : fallback;
+  }
+
   function normalizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const num = Number(src.fontSize);
-    const fontSize = Number.isFinite(num)
-      ? Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(num)))
-      : FONT_DEFAULT;
     return {
-      fontSize,
+      fontSize: clampFontSize(src.fontSize, FONT_DEFAULT),
+      hexFontSize: clampFontSize(src.hexFontSize, HEX_FONT_DEFAULT),
       lineNumbers: typeof src.lineNumbers === 'boolean' ? src.lineNumbers : DEFAULT_SETTINGS.lineNumbers,
       wordWrap: typeof src.wordWrap === 'boolean' ? src.wordWrap : DEFAULT_SETTINGS.wordWrap,
       tabSize: Number(src.tabSize) === 4 ? 4 : DEFAULT_SETTINGS.tabSize,
@@ -1004,6 +1012,7 @@
   function applySettings(raw) {
     const next = normalizeSettings(raw);
     state.fontSize = next.fontSize;
+    state.hexFontSize = next.hexFontSize;
     state.lineNumbers = next.lineNumbers;
     state.wrap = next.wordWrap;
     state.tabSize = next.tabSize;
@@ -1070,7 +1079,19 @@
     setWordWrap(!state.wrap);
   }
 
+  /* 文本编辑器与 Hex 视图各自维护独立字号：Hex 默认 / 基准 15px，不与文本字号同步。
+     A+ / A- / Cmd +/-/0 作用于当前显示的视图。 */
   function zoomFont(delta) {
+    if (state.hex.on) {
+      const next = Math.max(FONT_MIN, Math.min(FONT_MAX, state.hexFontSize + delta));
+      if (next !== state.hexFontSize) {
+        state.hexFontSize = next;
+        applyFontSize();
+        persistSettings({ hexFontSize: state.hexFontSize });
+      }
+      showFontSizeHint(state.hexFontSize);
+      return;
+    }
     const next = Math.max(FONT_MIN, Math.min(FONT_MAX, state.fontSize + delta));
     if (next !== state.fontSize) {
       state.fontSize = next;
@@ -1082,6 +1103,15 @@
   }
 
   function resetFontSize() {
+    if (state.hex.on) {
+      if (state.hexFontSize !== HEX_FONT_DEFAULT) {
+        state.hexFontSize = HEX_FONT_DEFAULT;
+        applyFontSize();
+        persistSettings({ hexFontSize: state.hexFontSize });
+      }
+      showFontSizeHint(state.hexFontSize);
+      return;
+    }
     if (state.fontSize !== FONT_DEFAULT) {
       state.fontSize = FONT_DEFAULT;
       applyFontSize();
@@ -1095,7 +1125,7 @@
       state.cm.getWrapperElement().style.fontSize = `${state.fontSize}px`;
       state.cm.refresh();
     }
-    if (dom.hex) dom.hex.style.fontSize = `${state.fontSize}px`;
+    if (dom.hex) dom.hex.style.fontSize = `${state.hexFontSize}px`;
     if (state.hex.on) renderHexRows(true);
   }
 
@@ -1208,7 +1238,7 @@
   }
 
   function hexRowHeight() {
-    return Math.max(1, state.fontSize * 1.5);
+    return Math.max(1, state.hexFontSize * 1.5);
   }
 
   function ensureHexDom() {
@@ -1558,7 +1588,7 @@
         h.visibleCells = [];
         if (h.contentEl) delete h.contentEl.dataset.hexRows;
         dom.hex.hidden = false;
-        dom.hex.style.fontSize = `${state.fontSize}px`;
+        dom.hex.style.fontSize = `${state.hexFontSize}px`;
         if (dom.host) dom.host.classList.add('is-hex');
         dom.hex.scrollTop = h.savedScrollTop || 0;
         renderHexRows(true);

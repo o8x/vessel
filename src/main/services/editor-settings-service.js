@@ -1,7 +1,8 @@
 'use strict';
 
 // Built-in editor user preferences persisted to <data dir>/editor-settings.json.
-// Flat JSON object: { fontSize, lineNumbers, wordWrap, tabSize }.
+// Flat JSON object: { fontSize, hexFontSize, lineNumbers, wordWrap, tabSize }.
+// fontSize controls the text editor; hexFontSize is independent (default 15px).
 
 const { EDITOR_SETTINGS_FILE } = require('../utils/paths');
 const { readJson, writeJson } = require('../utils/json-store');
@@ -9,24 +10,27 @@ const { readJson, writeJson } = require('../utils/json-store');
 const FONT_SIZE_MIN = 10;
 const FONT_SIZE_MAX = 28;
 const FONT_SIZE_DEFAULT = 13;
+const HEX_FONT_SIZE_DEFAULT = 15;
 
 const DEFAULTS = Object.freeze({
   fontSize: FONT_SIZE_DEFAULT,
+  hexFontSize: HEX_FONT_SIZE_DEFAULT,
   lineNumbers: true,
   wordWrap: true,
   tabSize: 2,
 });
 
-function clampFontSize(value) {
+function clampFontSize(value, fallback) {
   const num = Number(value);
-  if (!Number.isFinite(num)) return DEFAULTS.fontSize;
+  if (!Number.isFinite(num)) return fallback;
   return Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(num)));
 }
 
 function normalize(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {
-    fontSize: clampFontSize(src.fontSize),
+    fontSize: clampFontSize(src.fontSize, DEFAULTS.fontSize),
+    hexFontSize: clampFontSize(src.hexFontSize, DEFAULTS.hexFontSize),
     lineNumbers: typeof src.lineNumbers === 'boolean' ? src.lineNumbers : DEFAULTS.lineNumbers,
     wordWrap: typeof src.wordWrap === 'boolean' ? src.wordWrap : DEFAULTS.wordWrap,
     tabSize: Number(src.tabSize) === 4 ? 4 : DEFAULTS.tabSize,
@@ -64,6 +68,7 @@ function reset() {
 module.exports = {
   FONT_SIZE_MIN,
   FONT_SIZE_MAX,
+  HEX_FONT_SIZE_DEFAULT,
   DEFAULTS,
   normalize,
   get,
