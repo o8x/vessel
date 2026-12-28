@@ -1509,6 +1509,8 @@ function openTerminalWindow(options) {
     if (win.__customZoom && !win.__zoomAnimating) {
       win.__customZoom = false;
       win.__customZoomPrev = null;
+      // 通知渲染层退出临时显示效果（恢复字号、恢复内嵌文件管理）。
+      if (!win.isDestroyed()) win.webContents.send(IPC.TERMINAL_ZOOM_STATE, { zoomed: false });
     }
     markTerminalResizing(win);
   });

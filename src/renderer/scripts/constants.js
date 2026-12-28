@@ -25,6 +25,8 @@ window.ShipsConstants = {
   TERMINAL_HEADER_FONT_MIN: 10,
   TERMINAL_HEADER_FONT_MAX: 20,
   TERMINAL_HEADER_HEIGHT_MAX: 32,
+  // 双击标题栏缩到最小窗口期间的临时终端字号（仅本次临时显示，不写回设置）。
+  TERMINAL_ZOOM_MINI_FONT_SIZE: 12,
   // 内嵌文件面板（文件管理 / 文件传输）的「设计基准字号」：面板里的 px 布局值
   // （目录树宽、各列列宽、目录树缩进等）都是按这个字号设计的；
   // 终端字号变化时按「实际字号 ÷ 基准字号」等比换算，放大后比例不变。

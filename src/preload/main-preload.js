@@ -88,6 +88,7 @@ const api = {
     snapSize: (payload) => ipcRenderer.invoke(IPC.TERMINAL_SNAP_SIZE, payload),
     ensureSize: (payload) => ipcRenderer.invoke(IPC.TERMINAL_ENSURE_SIZE, payload),
     toggleZoom: () => ipcRenderer.invoke(IPC.TERMINAL_TOGGLE_ZOOM),
+    onZoomState: (cb) => on(IPC.TERMINAL_ZOOM_STATE, cb),
     dragStart: () => ipcRenderer.invoke(IPC.TERMINAL_DRAG_START),
     dragStop: () => ipcRenderer.invoke(IPC.TERMINAL_DRAG_STOP),
     onRecalibrate: (cb) => on(IPC.TERMINAL_RECALIBRATE, cb),

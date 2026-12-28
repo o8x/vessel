@@ -86,6 +86,7 @@
 | `terminal:copy-text` | `{ text }` | `{ ok }` | 终端右键菜单「复制」：把文本写入系统剪贴板（`clipboard.writeText`）；空文本返回 `{ ok: false }`；只接受来自终端窗口本身的请求 |
 | `terminal:paste-text` | — | `{ ok, text }` | 终端右键菜单「粘贴」：读取系统剪贴板文本返回给渲染层，由 `term.paste()` 注入 shell；只接受来自终端窗口本身的请求 |
 | `terminal:ball-restore` | — | `{ ok }` | 悬浮球点击：把该终端窗口从圆形小窗放大回原窗口（恢复 bounds / 最小尺寸 / 可缩放 / 置顶并 `focus`，见 §3.8-12）；只接受来自该终端窗口本身的请求 |
+| `terminal:toggle-zoom` | — | `{ ok, zoomed, skipped? }` | 双击标题栏：在最小窗口尺寸（350×200）与之前几何之间切换（见 §3.8-2）；`zoomed: true` = 进入最小化临时态（渲染层据此隐藏内嵌文件管理、字号临时 12px），`zoomed: false` = 恢复（`skipped: true` 表示当前已是最小尺寸、未做任何切换）；临时状态不写窗口几何记忆与字号设置；只接受来自该终端窗口本身的请求 |
 | `sftp:connect` | `{ target, username?, host?, port?, auth?: 'password' \| 'key', password?, identityFile? }` | `{ ok, id?, home?, target?, error?, code? }` | 新建一条 SFTP 会话。`target` = ssh 目标 token（命中 `~/.ssh/config` 时用记录里的 host / port / user / IdentityFile；ProxyJump 返回 `proxyjump`）。独立文件窗口还可传手动字段：`host` / `username` / `port` **显式字段优先于 config**；`auth: 'password'` 用 `password` 认证（**仅用于本次连接，不持久化**，留空时回退到该别名的已保存密码），`auth: 'key'` 用 `identityFile`（留空用 config / `~/.ssh/id_ed25519`）。**未显式指定 `auth`（内嵌面板 / 自动连接）时与 SSH 连接一致：有已保存密码先用密码，没有才用密钥。**返回会话 `id`（内嵌面板与独立窗口各持一个）；`code` ∈ `proxyjump`/`auth`/`timeout`/`sftp`/`connect`/`no-target`；只接受来自终端窗口或独立文件窗口的请求 |
 | `sftp:list` | `{ id, path? }` | `{ ok, path, parent, home, entries?, code?, error? }` | 列远端目录（`entries[]` = `{ name, type: dir\|file\|link, size, mtime, mode }`，目录在前；`mode` 为 st_mode，用于渲染权限列）；`path` 省略 / `~` 取家目录；会话不存在返回 `code: 'not-connected'` |
 | `sftp:download` | `{ id, path }` | `{ ok, path?, name?, error? }` | 下载远端文件到设置的下载目录（重名自动加 ` (n)`），返回本地绝对路径；过程中经 `sftp:progress` 回传进度 |
@@ -223,6 +224,7 @@
 | `terminal:recalibrate` | — | 拖动结束后请终端窗口重新测量并按整行对齐高度（拖动期间主进程不改窗口尺寸，见 §3.8-4） |
 | `terminal:drag-active` | — | 主进程检测到终端窗口开始被拖动（`will-resize`）：渲染层据此在拖动期间不发对齐请求 |
 | `terminal:zoom` | `'in' \| 'out' \| 'reset'` | 焦点在终端窗口时 `Cmd +/-/0` 的字号缩放（见 §5.3）；独立文件窗口不支持缩放 |
+| `terminal:zoom-state` | `{ zoomed: boolean }` | 主进程因用户在最小化态手动改尺寸而退出双击切换态时下发 `{ zoomed: false }`，渲染层据此恢复临时字号与内嵌文件管理（见 §3.8-2）；只发给对应终端窗口 |
 | `sftp:progress` | `{ id, direction: 'upload' \| 'download', name, transferred, total }` | SFTP 上传 / 下载进度，只发给发起该操作、拥有该会话的窗口（渲染层在状态栏显示进度条） |
 | `file-editor:progress` | `{ transferred, total }` | 内置编辑器**读取远端文件**的实时进度（`transferred` = 已读字节、`total` = 文件总字节；空文件为 `0 / 0`），只发给发起读取的编辑器窗口（渲染层在工具栏下方显示进度条） |
 | `transfer-window:open` | `{ target?, path?, rightTarget?, rightPath? }` | `{ ok }` | 打开 / 聚焦文件传输窗口（穿梭框）；`target` = **左侧栏**的 SSH 目标，`path` = 左侧栏初始目录（文件管理器右键「文件传输」时传入当前连接与目录）；`rightTarget` / `rightPath` = 右侧栏的 SSH 目标与目录（内嵌面板「分离为独立窗口」时传入，窗口会自动选中右侧连接）；窗口已打开时改为向其下发 `transfer-window:locate` 定位 |

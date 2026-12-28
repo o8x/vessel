@@ -137,6 +137,7 @@
   const FONT_DEFAULT = C.TERMINAL_FONT_DEFAULT || 14;
   const FONT_MIN = C.TERMINAL_FONT_MIN || 8;
   const FONT_MAX = C.TERMINAL_FONT_MAX || 64;
+  const ZOOM_MINI_FONT_SIZE = C.TERMINAL_ZOOM_MINI_FONT_SIZE || 12;
   const HEADER_HEIGHT_RATIO = C.TERMINAL_HEADER_HEIGHT_RATIO || 1.6;
   const HEADER_HEIGHT_MIN = C.TERMINAL_HEADER_HEIGHT_MIN || 16;
   const FONT_SIZE_EVENT = C.FONT_SIZE_EVENT || 'vessel:font-size';
@@ -186,6 +187,10 @@
   let splitOrientation = '';
   let fontSize = FONT_DEFAULT;
   let settingsFontSize = FONT_DEFAULT;
+  // 双击标题栏缩到最小窗口期间的临时显示状态（仅当前窗口、不写设置）：
+  // 字体临时 12px + 隐藏内嵌文件管理，再次双击（或手动改尺寸退出该状态）时恢复。
+  let miniZoomActive = false;
+  let miniZoomPrevFilesOpen = false;
   let settingsFontFamily = '';
   let fontBadge = null;
   let showLines = false; // 左侧行号（默认关闭）
@@ -1183,6 +1188,12 @@
     showBadge(fontBadge.text);
   }
 
+  /* 当前实际生效的字号：最小窗口临时态下固定 12px，其余时候取设置同步来的 fontSize。
+     fontSize 始终保持为「底层字号」；临时 12px 不写回设置，退出临时态即恢复。 */
+  function effectiveFontSize() {
+    return miniZoomActive ? ZOOM_MINI_FONT_SIZE : fontSize;
+  }
+
   function applyFontSize(value) {
     if (!term) return;
     for (const rec of paneRecords) {
@@ -1238,7 +1249,7 @@
     if (wanted !== settingsFontSize) {
       settingsFontSize = wanted;
       fontSize = wanted;
-      applyFontSize(fontSize);
+      applyFontSize(effectiveFontSize());
     }
     const wantedFamily = String((next && next.terminalFontFamily) || '');
     if (wantedFamily !== settingsFontFamily) {
@@ -1741,6 +1752,13 @@
   });
 
   const offZoom = window.ships.terminal.onZoom((direction) => zoomFont(direction));
+  // 主进程因手动改尺寸退出双击最小化态时，同步退出临时字号 / 面板显隐。
+  const offZoomState =
+    typeof window.ships.terminal.onZoomState === 'function'
+      ? window.ships.terminal.onZoomState((payload) => {
+          if (payload && payload.zoomed === false) exitMiniZoom();
+        })
+      : null;
   const offFocusInput = window.ships.terminal.onFocusInput(() => {
     if (term && !ballMode) term.focus();
   });
@@ -3092,8 +3110,35 @@
     headerEl.addEventListener('dblclick', (event) => {
       if (isHeaderInteractive(event.target)) return;
       if (Date.now() < suppressHeaderDblUntil) return;
-      window.ships.terminal.toggleZoom();
+      void handleZoomToggle();
     });
+  }
+
+  /* 进入最小窗口临时态：隐藏内嵌文件管理，终端字号临时切到 12px（仅本地显示，
+     不写 settings / 窗口几何；关闭窗口也不会保存成永久值）。 */
+  function enterMiniZoom() {
+    if (miniZoomActive) return;
+    miniZoomActive = true;
+    miniZoomPrevFilesOpen = Boolean(filesApi && typeof filesApi.isOpen === 'function' && filesApi.isOpen());
+    if (filesApi && typeof filesApi.hide === 'function') filesApi.hide();
+    if (term) applyFontSize(effectiveFontSize());
+  }
+
+  /* 退出最小窗口临时态：恢复底层字号；缩小时原本展开的内嵌文件管理重新展开。 */
+  function exitMiniZoom() {
+    if (!miniZoomActive) return;
+    miniZoomActive = false;
+    if (term) applyFontSize(effectiveFontSize());
+    const reopenFiles = miniZoomPrevFilesOpen;
+    miniZoomPrevFilesOpen = false;
+    if (reopenFiles && sshTarget && filesApi && typeof filesApi.show === 'function') filesApi.show();
+  }
+
+  async function handleZoomToggle() {
+    const result = await window.ships.terminal.toggleZoom();
+    if (!result || !result.ok || result.skipped) return;
+    if (result.zoomed) enterMiniZoom();
+    else exitMiniZoom();
   }
   window.addEventListener('focus', () => {
     syncWindowFocus(true);
@@ -3471,6 +3516,7 @@
 
   window.addEventListener('beforeunload', () => {
     offZoom();
+    if (offZoomState) offZoomState();
     if (offSession) offSession();
     if (filesApi) filesApi.closeConnection();
     if (offRecalibrate) offRecalibrate();
@@ -3504,14 +3550,14 @@
     settingsFontSize = Math.max(FONT_MIN, Math.min(FONT_MAX, (settings && settings.terminalFontSize) || FONT_DEFAULT));
     settingsFontFamily = String((settings && settings.terminalFontFamily) || '');
     fontSize = settingsFontSize;
-    applyHeaderFontSize(fontSize);
+    applyHeaderFontSize(effectiveFontSize());
     const initialFontFamily = fontFamilyValue(settingsFontFamily);
     document.documentElement.style.setProperty('--term-font-family', initialFontFamily);
     shellPath = (settings && settings.terminalShell) || '';
     lastSearchQuery = String((settings && settings.terminalSearchQuery) || '');
     initTerminal({
       scrollback: (settings && settings.terminalScrollback) || (info && info.terminalScrollback) || 10000,
-      fontSize: fontSize,
+      fontSize: effectiveFontSize(),
       fontFamily: initialFontFamily,
     });
     window.ships.onSettingsChanged((next) => {
