@@ -446,7 +446,7 @@ const CD_HISTORY_MAX = Number.isFinite(appConfig.cdHistoryMax) ? appConfig.cdHis
 
 // SSH「上次使用」：记录最近连接过的主机别名（去重、越新越靠前），最多 SSH_RECENT_MAX 条。
 // 终端头部的 SSH 下拉与右键菜单据此把「上次使用」分组排在最前。
-const SSH_RECENT_MAX = Number.isFinite(appConfig.sshRecentMax) ? appConfig.sshRecentMax : 5;
+const SSH_RECENT_MAX = Number.isFinite(appConfig.sshRecentMax) ? appConfig.sshRecentMax : 3;
 
 // macOS only: NSVisualEffectMaterial used when the native frosted glass is on.
 // 'hud' gives the strongly see-through, low-opacity look of the system HUD
@@ -556,6 +556,7 @@ module.exports = {
   LOG_RETENTION_DAYS,
   EVENT_KINDS,
   CD_HISTORY_MAX,
+  SSH_RECENT_MAX,
   VIBRANCY,
   DEFAULT_SETTINGS,
 };

@@ -26,7 +26,7 @@
 | `file-window-layout.json` | 同上目录 | 同 `file-layout.json` 结构（**独立文件窗口**自己的布局记录，与内嵌面板**分开保存**） | 持久；独立窗口拖动分隔线 / 列宽时写入 |
 | `nutrient-records.json` | 同上目录 | `{ products: { [name]: { name, energy, protein, fat, carbohydrate, sodium, total, savedAt } }, tdee: { sex, age, height, weight, activity, bmr, tdee, savedAt } 或 null }`（商品名去重、同名覆盖；TDEE 保存输入与计算结果） | 持久；营养成分工具保存商品 / TDEE 变化时写入 |
 | `cd-history.json` | 同上目录 | `{ [“用户名@主机”]: string[] }`（文件面板每个 ssh 目标最近 cd 到的远端目录，去重、越新越靠前、最多 `CD_HISTORY_MAX` = 10 条） | 持久；仅记录通过 cd 到达的目录（终端跟随 / `cd 到此目录` 按钮 / 点历史条目），手动浏览不记录；「清理数据」可删除 |
-| `ssh-recent.json` | 同上目录 | `{ entries: string[] }`（SSH「上次使用」：最近连接过的主机别名，去重、越新越靠前、最多 `SSH_RECENT_MAX` = 5 条，来自 `package.json` 的 `vessel.sshRecentMax`） | 持久；每次连接主机（`ssh:connect` / `ssh:quick-connect`）时写入，主机从 config 删除时移除对应条目；「清理数据」可删除 |
+| `ssh-recent.json` | 同上目录 | `{ entries: string[] }`（SSH「上次使用」：最近连接过的主机别名，去重、越新越靠前、最多 `SSH_RECENT_MAX` = 3 条，来自 `package.json` 的 `vessel.sshRecentMax`；读取与写入都会截断到上限，旧数据超出时也只展示最近 3 条） | 持久；每次连接主机（`ssh:connect` / `ssh:quick-connect`）时写入，主机从 config 删除时移除对应条目；「清理数据」可删除 |
 | `editor-backups/*.json` | `<数据目录>/editor-backups/` | 内置编辑器的本地恢复副本：每个文件（本地路径，或「远端目标 + 路径」的哈希）一个 JSON 数组，元素为 `{ id, time, size, name, content }`，按时间倒序、最多保留 **5** 份（`file-editor:backup` 写入，正常保存后清空） | 持久；仅在有未保存修改时每 30s 写入一份（内容未变化则跳过）；文件权限 0600；用于意外退出后按时间恢复 |
 | 剪贴板历史 | 内存（不落盘） | 最近 5 条 `{ id, type, text?, thumb?, width?, height?, truncated?, at }` | 随进程退出丢失 |
 | `~/.ssh/config` | 用户主目录 | 标准 OpenSSH 配置；**分组用一行注释 `# group: <名称>` 标记**（紧随其后的 Host 属于该分组，直到下一个标记；未标记的属「未分组」；ssh 忽略注释，不影响连接） | 由设置内 SSH 管理读写；未加密（非机密） |

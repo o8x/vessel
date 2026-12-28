@@ -10,7 +10,12 @@ const { SSH_RECENT_MAX } = require('../../shared/constants');
 
 function read() {
   const data = readJson(SSH_RECENT_FILE, {});
-  return data && Array.isArray(data.entries) ? data.entries.filter((item) => typeof item === 'string') : [];
+  const entries = data && Array.isArray(data.entries)
+    ? data.entries.filter((item) => typeof item === 'string')
+    : [];
+  // 读取时也按上限截断：旧版本 / 旧数据文件里可能残留超过上限的条目，
+  // 仅靠 add() 截断会导致 list() 仍把超出的条目返回给界面。
+  return entries.slice(0, SSH_RECENT_MAX);
 }
 
 /* 最近使用的主机别名（越新越靠前）。 */

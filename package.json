@@ -72,7 +72,7 @@
     "sshBuiltinTerminal": true,
     "sftpDownloadDir": "~/Downloads",
     "cdHistoryMax": 10,
-    "sshRecentMax": 5,
+    "sshRecentMax": 3,
     "logRetentionDays": 7,
     "fileWindow": {
       "width": 900,
