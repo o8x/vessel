@@ -3214,6 +3214,14 @@
   if (window.ships.fileEditor && typeof window.ships.fileEditor.onProgress === 'function') {
     window.ships.fileEditor.onProgress((payload) => updateProgress(payload));
   }
+  // Cmd +/+/-/0（主进程路由过来）：只调整编辑器字号，不修改页面缩放因子。
+  if (window.ships.fileEditor && typeof window.ships.fileEditor.onZoom === 'function') {
+    window.ships.fileEditor.onZoom((direction) => {
+      if (direction === 'in') zoomFont(1);
+      else if (direction === 'out') zoomFont(-1);
+      else if (direction === 'reset') resetFontSize();
+    });
+  }
   dom.undo.addEventListener('click', () => state.cm && state.cm.undo());
   dom.redo.addEventListener('click', () => state.cm && state.cm.redo());
   if (dom.more) dom.more.addEventListener('click', () => (dom.menu && dom.menu.hidden ? openMenu() : closeMenu()));

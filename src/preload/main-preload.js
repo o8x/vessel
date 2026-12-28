@@ -164,6 +164,8 @@ const api = {
     pasteText: () => ipcRenderer.invoke(IPC.FILE_EDITOR_PASTE_TEXT),
     // 远端文件读取进度（主进程 → 渲染层事件）：{ transferred, total }
     onProgress: (cb) => on(IPC.FILE_EDITOR_PROGRESS, cb),
+    // 编辑器字号的 Cmd +/-/0 路由（主进程 → 渲染层事件）：'in' | 'out' | 'reset'
+    onZoom: (cb) => on(IPC.FILE_EDITOR_ZOOM, cb),
   },
   transferWindow: {
     open: (payload) => ipcRenderer.invoke(IPC.TRANSFER_WINDOW_OPEN, payload || {}),

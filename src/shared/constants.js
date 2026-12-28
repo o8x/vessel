@@ -183,6 +183,7 @@ const IPC = {
   FILE_EDITOR_COPY_TEXT: 'file-editor:copy-text',
   FILE_EDITOR_PASTE_TEXT: 'file-editor:paste-text',
   FILE_EDITOR_PROGRESS: 'file-editor:progress',
+  FILE_EDITOR_ZOOM: 'file-editor:zoom',
 
   // 文件传输窗口（穿梭框）：独立窗口 + 传输任务（远端 → 远端）。
   TRANSFER_WINDOW_OPEN: 'transfer-window:open',

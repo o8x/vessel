@@ -229,6 +229,7 @@
 | `terminal:recalibrate` | — | 拖动结束后请终端窗口重新测量并按整行对齐高度（拖动期间主进程不改窗口尺寸，见 §3.8-4） |
 | `terminal:drag-active` | — | 主进程检测到终端窗口开始被拖动（`will-resize`）：渲染层据此在拖动期间不发对齐请求 |
 | `terminal:zoom` | `'in' \| 'out' \| 'reset'` | 焦点在终端窗口时 `Cmd +/-/0` 的字号缩放（见 §5.3）；独立文件窗口不支持缩放 |
+| `file-editor:zoom` | `'in' \| 'out' \| 'reset'` | 焦点在内置编辑器窗口时 `Cmd +/-/0` 路由到渲染层调整编辑器字号（写回 `editor-settings.json` 的 `fontSize`，见 §5.3；**不修改页面缩放因子**）；独立文件窗口不支持缩放；只发给对应编辑器窗口 |
 | `terminal:zoom-state` | `{ zoomed: boolean }` | 主进程因用户在最小化态手动改尺寸而退出双击切换态时下发 `{ zoomed: false }`，渲染层据此恢复临时字号与内嵌文件管理（见 §3.8-2）；只发给对应终端窗口 |
 | `sftp:progress` | `{ id, direction: 'upload' \| 'download', name, transferred, total }` | SFTP 上传 / 下载进度，只发给发起该操作、拥有该会话的窗口（渲染层在状态栏显示进度条） |
 | `file-editor:progress` | `{ transferred, total }` | 内置编辑器**读取文件 / Hex 视图读取原始字节**的实时进度（`transferred` = 已读字节、`total` = 文件总字节；空文件为 `0 / 0`），只发给发起读取的编辑器窗口（渲染层在工具栏下方显示进度条；切换 Hex 视图时的字节转换进度由渲染层在同一条进度条中显示） |
@@ -254,7 +255,7 @@
 ### 5.3 菜单与权限映射
 
 - 托盘左键：切换主面板；托盘右键菜单：`打开设置`、`重启 Vessel`（`app.relaunch()` 后正常 `app.quit()`，保留退出清理流程）、`退出 Vessel`。
-- **应用菜单**（`src/main/menu.js`）：自定义模板 = 应用菜单 / 编辑（撤销、剪切、拷贝、粘贴、全选；终端窗口另有**右键菜单**可复制选区 / 粘贴剪贴板，见 §3.8-4，因此编辑菜单只是快捷键层面的补充）/ 视图（放大、缩小、实际大小、全屏、开发者工具）/ 窗口菜单。视图里的三个缩放项 **只显示快捷键、不向系统注册**（`registerAccelerator: false`），改由主进程 `before-input-event` 统一处理：`Cmd + = / +` / `Cmd + -` / `Cmd + 0` —— **焦点在悬浮终端窗口时直接修改设置里的字号**（`terminal:zoom` → 写 `settings.terminalFontSize`，8–64px、默认 14px、持久化，改完重新 fit 并同步 PTY，并在头栏临时显示字号；同时改写 `--file-font-size`，文件管理部分一并缩放；**不改页面缩放因子**）；**焦点在独立文件窗口时不缩放**（字号固定 14px，`Cmd +/-` 无效）；其它窗口保持原来的整页缩放。两个悬浮窗口另外用 `setVisualZoomLevelLimits(1, 1)` 关掉 pinch 缩放、`zoom-changed` 把 `Cmd+滚轮` 也接到字号缩放上；页面缩放因子固定为 1，头栏 / 图标 / 内嵌文件面板随字号**等比缩放**（字号 = 终端字号，不再夹取 10–20px）。
+- **应用菜单**（`src/main/menu.js`）：自定义模板 = 应用菜单 / 编辑（撤销、剪切、拷贝、粘贴、全选；终端窗口另有**右键菜单**可复制选区 / 粘贴剪贴板，见 §3.8-4，因此编辑菜单只是快捷键层面的补充）/ 视图（放大、缩小、实际大小、全屏、开发者工具）/ 窗口菜单。视图里的三个缩放项 **只显示快捷键、不向系统注册**（`registerAccelerator: false`），改由主进程 `before-input-event` 统一处理：`Cmd + = / +` / `Cmd + -` / `Cmd + 0` —— **焦点在悬浮终端窗口时直接修改设置里的字号**（`terminal:zoom` → 写 `settings.terminalFontSize`，8–64px、默认 14px、持久化，改完重新 fit 并同步 PTY，并在头栏临时显示字号；同时改写 `--file-font-size`，文件管理部分一并缩放；**不改页面缩放因子**）；**焦点在内置编辑器窗口时**经 `file-editor:zoom` 只调整编辑器字号（`editor-settings.json` 的 `fontSize`，10–28px，默认 13px；**不改页面缩放因子**）；**焦点在独立文件窗口时不缩放**（字号固定 14px，`Cmd +/-` 无效）；其它窗口保持原来的整页缩放。悬浮终端 / 内置编辑器 / 独立文件窗口的页面缩放因子均固定为 1（独立文件窗口与编辑器另有 `setVisualZoomLevelLimits(1, 1)` 关掉 pinch 缩放，`zoom-changed` 强制 `setZoomFactor(1)`；终端窗口另外把 `Cmd+滚轮` 接到字号缩放上）；头栏 / 图标 / 内嵌文件面板随终端字号**等比缩放**（字号 = 终端字号，不再夹取 10–20px）。
 - 不涉及系统权限申请（无摄像头/麦克风等）；SSH 连接依赖用户本机 iTerm 与 `~/.ssh/config`。
 
 ### 5.4 本地 API（CLI）

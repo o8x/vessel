@@ -1691,7 +1691,7 @@ function openFileWindow(target, pathArg) {
   });
   fileWindow.webContents.on('zoom-changed', (event) => {
     if (typeof event.preventDefault === 'function') event.preventDefault();
-    fileWindow.webContents.setZoomLevel(0);
+    fileWindow.webContents.setZoomFactor(1);
   });
   applyFileWindowAlwaysOnTop();
   fileWindow.loadFile(path.join(RENDERER_DIR, 'file-window.html'));
@@ -2000,7 +2000,7 @@ function openFileEditorWindow(ownerSender, payload) {
   });
   win.webContents.on('zoom-changed', (event) => {
     if (typeof event.preventDefault === 'function') event.preventDefault();
-    win.webContents.setZoomLevel(0);
+    win.webContents.setZoomFactor(1);
   });
   win.once('ready-to-show', () => {
     win.show();

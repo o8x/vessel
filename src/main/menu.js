@@ -7,6 +7,8 @@
 // discoverability but not registered with the system (registerAccelerator: false) and
 // are handled through `before-input-event` instead, so:
 //   - the terminal window zooms only its xterm font size;
+//   - the built-in editor zooms only its editor font size;
+//   - the detached file window and editor keep the page zoom factor fixed at 1;
 //   - every other window keeps the usual page zoom.
 
 const { app, BrowserWindow, Menu } = require('electron');
@@ -27,10 +29,16 @@ function applyZoom(direction, contents) {
     return;
   }
 
+  if (wm.getFileEditorInfoForWebContents(target.id)) {
+    // 内置编辑器：Cmd +/-/0 只改编辑器字号，不缩放整页（页面缩放因子固定为 1）。
+    target.send(IPC.FILE_EDITOR_ZOOM, direction);
+    return;
+  }
+
   const fileWin = wm.getFileWindow();
   if (fileWin && fileWin.webContents === target) {
-    // 独立文件窗口不支持 Cmd +/- 缩放（字体 / 窗口均固定）。
-    target.setZoomLevel(0);
+    // 独立文件窗口不支持 Cmd +/- 缩放（字体 / 窗口均固定），页面缩放因子强制为 1。
+    target.setZoomFactor(1);
     return;
   }
 
