@@ -326,11 +326,11 @@ const FILE_EDITOR_WINDOW = Object.assign(
 
 // 内置编辑器体积策略（与渲染层 constants.js 的同名常量保持一致）：
 // - 可打开的最大文件：超过 128 MiB 默认改用 VS Code 打开；
-// - 默认只读预览前 3 MiB，可按需加载 10 / 15 MiB 预览；
+// - 默认只读预览前 2 MiB，可按需加载 10 / 15 MiB 预览；
 // - 完整加载上限 30 MiB：超过时“完整加载”改为在 VS Code 中打开。
 const FILE_EDITOR_OPEN_MAX_BYTES = 128 * 1024 * 1024;
 const FILE_EDITOR_FULL_LOAD_MAX_BYTES = 30 * 1024 * 1024;
-const FILE_EDITOR_PREVIEW_BYTES = 3 * 1024 * 1024;
+const FILE_EDITOR_PREVIEW_BYTES = 2 * 1024 * 1024;
 const FILE_EDITOR_PREVIEW_10M_BYTES = 10 * 1024 * 1024;
 const FILE_EDITOR_PREVIEW_15M_BYTES = 15 * 1024 * 1024;
 

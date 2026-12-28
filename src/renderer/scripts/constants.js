@@ -56,10 +56,10 @@ window.ShipsConstants = {
   FILE_STATUS_TTL_MS: 30000,
   // 内置编辑器体积策略（与 shared/constants.js 的同名常量保持一致）：
   // ≤ 128MiB 用内置编辑器打开，> 128MiB 默认下载后用 VS Code 打开；
-  // 编辑器默认只读预览前 3MiB，可切换到 10 / 15MiB 预览；≤ 30MiB 可完整加载编辑，> 30MiB 改为在 VS Code 中打开。
+  // 编辑器默认只读预览前 2MiB，可切换到 10 / 15MiB 预览；≤ 30MiB 可完整加载编辑，> 30MiB 改为在 VS Code 中打开。
   FILE_EDITOR_OPEN_MAX_BYTES: 128 * 1024 * 1024,
   FILE_EDITOR_FULL_LOAD_MAX_BYTES: 30 * 1024 * 1024,
-  FILE_EDITOR_PREVIEW_BYTES: 3 * 1024 * 1024,
+  FILE_EDITOR_PREVIEW_BYTES: 2 * 1024 * 1024,
   FILE_EDITOR_PREVIEW_10M_BYTES: 10 * 1024 * 1024,
   FILE_EDITOR_PREVIEW_15M_BYTES: 15 * 1024 * 1024,
   // Hex 视图：每行字节数 / 分组字节数 / 编辑区字体行高倍率（与 CSS line-height 一致）。

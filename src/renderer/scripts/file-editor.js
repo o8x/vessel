@@ -1,7 +1,7 @@
 'use strict';
 
 /* Lightweight built-in editor window (CodeMirror 5). Opened from the file
-   manager for any text file up to 128 MiB (default previews the first 3 MiB;
+   manager for any text file up to 128 MiB (default previews the first 2 MiB;
    larger text files can switch to 10/15 MiB previews or load fully up to 30 MiB);
    reuses the file manager's SFTP session so saving writes straight back to the
    remote file. Binary files open read-only. */
@@ -35,7 +35,7 @@
         saveFailed: '保存失败：{error}',
         binaryReadOnly: '二进制文件，已按只读文本打开（不会写回原文件）',
         previewReadOnly: '大文件预览模式（只读）',
-        previewText: '仅加载前 {loaded} / 共 {total}（只读预览）',
+        previewText: '已加载 {loaded} / 共 {total}',
         previewLoad10: '加载 10MiB',
         previewLoad15: '加载 15MiB',
         previewLoadFull: '完整加载',
@@ -168,7 +168,7 @@
         saveFailed: 'Save failed: {error}',
         binaryReadOnly: 'Binary file opened read-only (changes are not written back)',
         previewReadOnly: 'Large-file preview (read-only)',
-        previewText: 'Previewing first {loaded} of {total} (read-only)',
+        previewText: 'Previewing {loaded} of {total}',
         previewLoad10: 'Load 10MiB',
         previewLoad15: 'Load 15MiB',
         previewLoadFull: 'Load full file',
@@ -371,8 +371,6 @@
     hex: document.getElementById('editor-hex'),
     lines: document.getElementById('ed-lines'),
     more: document.getElementById('ed-more'),
-    previewBar: document.getElementById('ed-preview-bar'),
-    previewText: document.getElementById('ed-preview-text'),
     preview10: document.getElementById('ed-preview-10m'),
     preview15: document.getElementById('ed-preview-15m'),
     previewFull: document.getElementById('ed-preview-full'),
@@ -446,12 +444,14 @@
     binary: false,
     // 本地文件（终端内联命令 \v edit 创建）：读写走本地 fs，另存为拉起系统保存面板。
     local: false,
-    // 大文件预览：默认只加载前 3MiB（truncated=true 时只读，底部预览条可切换 10 / 15MiB 或完整加载）。
+    // 大文件预览：默认只加载前 2MiB（truncated=true 时只读，进度条上的文字按钮可切换 10 / 15MiB 或完整加载）。
     truncated: false,
     previewLimit: 0,
     loadedBytes: 0,
     totalBytes: 0,
     previewBusy: false,
+    // 加载更多 / 重新加载期间清空内容区时，屏蔽 CodeMirror change 事件（避免误标脏）。
+    loadingIntoExisting: false,
     // 用户配置（持久化到 <数据目录>/editor-settings.json）：自动换行（默认开）/
     // 显示行号（默认开）/ 缩进空格数 / 文本字号（10–28px，默认 13）/
     // Hex 视图独立字号（10–28px，默认 / 基准 15，不与文本编辑器同步）。
@@ -592,25 +592,25 @@
     return '';
   }
 
-  /* 大文件预览条：仅当只加载了部分内容时显示，按文件大小提供 10MiB / 15MiB / 完整加载
-     （> 30MiB 时完整加载改为“在 VS Code 中打开”）。 */
-  function updatePreviewBar() {
-    if (!dom.previewBar) return;
-    const visible = Boolean(state.truncated);
-    dom.previewBar.hidden = !visible;
-    if (!visible) return;
+  function previewSummaryText() {
     const total = Number(state.totalBytes) || 0;
     const loadedLimit = Number(state.previewLimit) || Number(state.loadedBytes) || 0;
     const loaded = Math.min(total, loadedLimit || state.loadedBytes || 0);
-    if (dom.previewText) {
-      dom.previewText.textContent = i18n.t('editor.previewText', {
-        loaded: formatMiB(loaded),
-        total: formatMiB(total),
-      });
-    }
-    const busy = state.previewBusy || state.downloading;
-    const show10 = total >= PREVIEW_10M_BYTES && loadedLimit < PREVIEW_10M_BYTES;
-    const show15 = total >= PREVIEW_15M_BYTES && loadedLimit < PREVIEW_15M_BYTES;
+    return i18n.t('editor.previewText', {
+      loaded: formatMiB(loaded),
+      total: formatMiB(total),
+    });
+  }
+
+  /* 大文件加载更多按钮（文字按钮，直接放在进度条右侧）：按文件大小提供
+     10MiB / 15MiB / 完整加载（> 30MiB 时完整加载改为“在 VS Code 中打开”）。 */
+  function updatePreviewBar() {
+    const truncated = Boolean(state.truncated);
+    const busy = state.previewBusy || state.downloading || state.progress.active;
+    const total = Number(state.totalBytes) || 0;
+    const loadedLimit = Number(state.previewLimit) || Number(state.loadedBytes) || 0;
+    const show10 = truncated && total >= PREVIEW_10M_BYTES && loadedLimit < PREVIEW_10M_BYTES;
+    const show15 = truncated && total >= PREVIEW_15M_BYTES && loadedLimit < PREVIEW_15M_BYTES;
     if (dom.preview10) {
       dom.preview10.hidden = !show10;
       dom.preview10.textContent = i18n.t('editor.previewLoad10');
@@ -623,12 +623,31 @@
     }
     if (dom.previewFull) {
       const openInVscode = total > FULL_LOAD_MAX_BYTES;
-      dom.previewFull.hidden = false;
+      dom.previewFull.hidden = !truncated;
       dom.previewFull.textContent = i18n.t(
         openInVscode ? 'editor.previewOpenVscode' : 'editor.previewLoadFull'
       );
       dom.previewFull.disabled = busy;
     }
+    syncProgressBar();
+  }
+
+  /* 进度条可见性：读取进行中显示实时进度；结束后若仍是大文件前缀预览（需要加载更多）
+     则保持显示并切为预览摘要文案，否则隐藏。 */
+  function syncProgressBar() {
+    if (!dom.progress) return;
+    const visible = Boolean(state.progress.active || state.truncated);
+    dom.progress.hidden = !visible;
+    if (!visible) {
+      dom.progress.classList.remove('is-indeterminate');
+      if (dom.progressFill) dom.progressFill.style.width = '';
+      if (dom.progressText) dom.progressText.textContent = '';
+      return;
+    }
+    if (state.progress.active) return;
+    dom.progress.classList.remove('is-indeterminate');
+    if (dom.progressFill) dom.progressFill.style.width = '';
+    if (dom.progressText) dom.progressText.textContent = previewSummaryText();
   }
 
   /* ------------------------------ 远端文件读取进度 ------------------------------
@@ -647,6 +666,7 @@
     // 清掉行内宽度，交回样式表控制（不确定态由 .is-indeterminate 决定条宽）。
     if (dom.progressFill) dom.progressFill.style.width = '';
     if (dom.progressText) dom.progressText.textContent = i18n.t(`editor.${state.progress.labelKey}`);
+    updatePreviewBar();
   }
 
   function updateProgress(payload) {
@@ -691,11 +711,12 @@
     state.progress.total = 0;
     state.progress.percent = 0;
     state.progress.labelKey = 'loading';
-    if (!dom.progress) return;
-    dom.progress.hidden = true;
-    dom.progress.classList.remove('is-indeterminate');
-    if (dom.progressFill) dom.progressFill.style.width = '';
-    if (dom.progressText) dom.progressText.textContent = '';
+    if (dom.progress) {
+      dom.progress.classList.remove('is-indeterminate');
+      if (dom.progressFill) dom.progressFill.style.width = '';
+    }
+    // 仍处于大文件前缀预览时由 updatePreviewBar / syncProgressBar 保持进度条可见。
+    updatePreviewBar();
   }
 
   /* ------------------------------ Markdown 预览 ------------------------------
@@ -979,7 +1000,7 @@
   const FONT_DEFAULT = C.EDITOR_FONT_DEFAULT || 13;
   const HEX_FONT_DEFAULT = C.EDITOR_HEX_FONT_DEFAULT || 15;
   const FONT_HINT_MS = C.EDITOR_FONT_HINT_MS || 900;
-  const PREVIEW_DEFAULT_BYTES = C.FILE_EDITOR_PREVIEW_BYTES || 3 * 1024 * 1024;
+  const PREVIEW_DEFAULT_BYTES = C.FILE_EDITOR_PREVIEW_BYTES || 2 * 1024 * 1024;
   const PREVIEW_10M_BYTES = C.FILE_EDITOR_PREVIEW_10M_BYTES || 10 * 1024 * 1024;
   const PREVIEW_15M_BYTES = C.FILE_EDITOR_PREVIEW_15M_BYTES || 15 * 1024 * 1024;
   const FULL_LOAD_MAX_BYTES = C.FILE_EDITOR_FULL_LOAD_MAX_BYTES || 30 * 1024 * 1024;
@@ -2047,6 +2068,7 @@
       },
     });
     state.cm.on('change', () => {
+      if (state.loadingIntoExisting) return;
       syncDirty();
       scheduleFindRefresh();
       schedulePreview();
@@ -2529,28 +2551,87 @@
     return i18n.t('editor.loadFailed', { error: code });
   }
 
+  /* 读取 / 加载更多期间：清空内容区并把编辑器锁为只读（进度条工作中不允许编辑）。
+     返回快照，读取失败时据此恢复原来的内容与只读状态。 */
+  function beginLoadingIntoEditor(keepHex) {
+    const previous = {
+      content: state.cm.getValue('\n'),
+      readOnly: state.readOnly,
+      previewOn: state.previewOn,
+    };
+    if (state.previewTimer) {
+      clearTimeout(state.previewTimer);
+      state.previewTimer = null;
+    }
+    state.loadingIntoExisting = true;
+    try {
+      state.cm.setValue('');
+    } finally {
+      state.loadingIntoExisting = false;
+    }
+    state.readOnly = true;
+    applyReadOnlyState();
+    if (state.previewOn && dom.previewPane) dom.previewPane.innerHTML = '';
+    if (keepHex && state.hex.on) {
+      const h = state.hex;
+      h.bytes = null;
+      h.renderedStart = -1;
+      h.renderedEnd = -1;
+      h.visibleCells = [];
+      clearHexContent();
+      if (h.contentEl) h.contentEl.style.height = '';
+    }
+    renderStatus();
+    return previous;
+  }
+
+  function restoreEditorAfterFailedLoad(previous) {
+    if (!previous || !state.cm) return;
+    state.readOnly = previous.readOnly;
+    state.loadingIntoExisting = true;
+    try {
+      state.cm.setValue(previous.content);
+    } finally {
+      state.loadingIntoExisting = false;
+    }
+    applyReadOnlyState();
+    if (previous.previewOn) renderPreview();
+    if (state.find.visible) refreshFind();
+    renderStatus();
+  }
+
   /* 用新的预览 / 完整内容重置现有编辑器（保留窗口，重置内容 / 撤销历史 / 滚动）。 */
   async function loadIntoExistingEditor(limit, options) {
     if (!state.cm) return false;
     const opts = options || {};
     let requested = Number(limit);
     if (!Number.isFinite(requested) || requested < 0) requested = 0;
-    let read = await readCurrentFile(requested);
-    if (!read || !read.ok) {
-      setStatus(loadErrorMessage(read), 'is-error');
-      return false;
-    }
-    // 完整加载时若文件已增长到 > 30MiB，退回默认 3MiB 预览（> 30MiB 不完整加载）。
-    if (requested === 0 && !read.truncated && Number(read.size) > FULL_LOAD_MAX_BYTES) {
-      requested = PREVIEW_DEFAULT_BYTES;
+    const keepHex = Boolean(opts.keepHex);
+    if (state.hex.on && !keepHex) await setHexView(false);
+    const previous = beginLoadingIntoEditor(keepHex);
+    let read;
+    try {
       read = await readCurrentFile(requested);
       if (!read || !read.ok) {
         setStatus(loadErrorMessage(read), 'is-error');
+        restoreEditorAfterFailedLoad(previous);
         return false;
       }
+      // 完整加载时若文件已增长到 > 30MiB，退回默认 2MiB 预览（> 30MiB 不完整加载）。
+      if (requested === 0 && !read.truncated && Number(read.size) > FULL_LOAD_MAX_BYTES) {
+        requested = PREVIEW_DEFAULT_BYTES;
+        read = await readCurrentFile(requested);
+        if (!read || !read.ok) {
+          setStatus(loadErrorMessage(read), 'is-error');
+          restoreEditorAfterFailedLoad(previous);
+          return false;
+        }
+      }
+    } catch (err) {
+      setStatus(loadErrorMessage({ error: (err && err.message) || 'read' }), 'is-error');
+      restoreEditorAfterFailedLoad(previous);
+      return false;
     }
-    const keepHex = Boolean(opts.keepHex);
-    if (state.hex.on && !keepHex) await setHexView(false);
     applyLoadedMeta(read, requested > 0 ? requested : 0);
     clearBackups();
     state.cm.setValue(state.original);
@@ -2566,6 +2647,7 @@
     }
     clearFindMarkers();
     applyReadOnlyState();
+    if (state.previewOn) renderPreview();
     updatePreviewBar();
     updateToggleTips();
     if (keepHex && state.hex.on) await refreshHexBytes();
@@ -2633,7 +2715,7 @@
     state.name = info.name || state.path.split('/').pop() || 'Untitled';
     state.reference = info.reference || state.path;
     state.local = Boolean(info.local);
-    // 默认只读预览前 3MiB；≤ 3MiB 的文件会自然得到完整内容。
+    // 默认只读预览前 2MiB；≤ 2MiB 的文件会自然得到完整内容。
     const read = await readCurrentFile(PREVIEW_DEFAULT_BYTES);
     if (!read || !read.ok) {
       setStatus(loadErrorMessage(read), 'is-error');

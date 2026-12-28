@@ -3607,38 +3607,6 @@ body.editor-window {
   background: var(--color-surface-3);
   background-clip: padding-box;
 }
-/* 大文件预览条：固定于状态栏上方，仅当前内容为前缀预览时显示。 */
-.editor-preview-bar {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface-2);
-  font-size: 12px;
-  color: var(--color-fg-muted);
-}
-.editor-preview-bar[hidden] {
-  display: none;
-}
-.editor-preview-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.editor-preview-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-}
-.editor-preview-actions .editor-btn[hidden] {
-  display: none;
-}
 .editor-status {
   display: flex;
   flex: 0 0 auto;
@@ -3776,11 +3744,43 @@ body.editor-window {
   }
 }
 .editor-progress-text {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-fg-muted);
   white-space: nowrap;
+}
+/* 加载更多按钮（文字按钮）直接放在进度条右侧；仅大文件前缀预览时显示（>30MiB 完整加载改为在 VS Code 中打开）。 */
+.editor-progress-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+.editor-progress-btn {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--color-accent);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.editor-progress-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.editor-progress-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.editor-progress-btn[hidden] {
+  display: none;
 }
 /* Markdown 渲染样式（覆盖 marked 输出的常见标签） */
 .editor-preview > :first-child {

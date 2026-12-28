@@ -39,12 +39,18 @@
       </header>
       <!-- 更多命令（跳转行 / 行操作 / 缩进 / 字号）：点工具栏最右侧「…」弹出 -->
       <div id="ed-menu" class="editor-menu" hidden></div>
-      <!-- 远端文件读取进度：打开 / 重新加载远端文件时显示实时进度条 -->
+      <!-- 文件读取进度条：读取 / 重新加载 / 加载更多时显示实时进度；大文件仅加载部分内容时保持显示，
+           并直接在进度条右侧提供 10MiB / 15MiB / 完整加载文字按钮。 -->
       <div id="ed-progress" class="editor-progress" hidden>
         <div class="editor-progress-track">
           <div id="ed-progress-fill" class="editor-progress-fill"></div>
         </div>
         <span id="ed-progress-text" class="editor-progress-text"></span>
+        <div class="editor-progress-actions">
+          <button id="ed-preview-10m" class="editor-progress-btn" type="button" hidden></button>
+          <button id="ed-preview-15m" class="editor-progress-btn" type="button" hidden></button>
+          <button id="ed-preview-full" class="editor-progress-btn" type="button" hidden></button>
+        </div>
       </div>
       <!-- 查找 / 替换（Command + F）：停靠在工具栏下方，两行布局（查找 / 替换），风格接近 Word -->
       <div id="editor-find" class="editor-find" hidden>
@@ -74,15 +80,6 @@
           <div id="editor-hex" class="editor-hex-view" tabindex="0" hidden></div>
         </div>
         <div id="ed-preview-pane" class="editor-preview" hidden></div>
-      </div>
-      <!-- 大文件预览条：仅加载部分内容时显示，提供 10MiB / 15MiB 预览与完整加载（>30MiB 改为在 VS Code 中打开） -->
-      <div id="ed-preview-bar" class="editor-preview-bar" hidden>
-        <span id="ed-preview-text" class="editor-preview-text"></span>
-        <div class="editor-preview-actions">
-          <button id="ed-preview-10m" class="editor-btn" type="button" hidden></button>
-          <button id="ed-preview-15m" class="editor-btn" type="button" hidden></button>
-          <button id="ed-preview-full" class="editor-btn primary" type="button" hidden></button>
-        </div>
       </div>
       <footer class="editor-status">
         <span id="ed-ref" class="editor-status-ref"></span>

@@ -93,7 +93,7 @@ flowchart TD
   F --> I3W[右键 .pcap/.pcapng（≤ 4GB） → 从 Wireshark 打开 sftp:open-wireshark（下载后用 Wireshark 打开）]
   F --> I4[右键文件行 / 目录 → 复制路径 sftp:copy-path]
   F --> I5[右键文件行 / 目录 → 复制引用 sftp:copy-reference]
-  F --> I6[双击 ≤ 128MiB 的非二进制文件 → 打开内置编辑器（file-editor:open；默认只读预览前 3MiB）]
+  F --> I6[双击 ≤ 128MiB 的非二进制文件 → 打开内置编辑器（file-editor:open；默认只读预览前 2MiB）]
   F --> I7[双击 > 128MiB 的非二进制文件 → 下载后用 VS Code 打开（sftp:open-vscode）]
   F --> I8[双击已知二进制 / 非文本文件（不论大小） → 下载并在 Finder 中定位 sftp:open]
   F --> N[路径输入框聚焦 → cd 历史下拉 cd-history:list]
@@ -107,13 +107,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A[打开文件 file-editor:info / read（默认 maxBytes=3MiB）] --> A1[远端文件：流式读取，file-editor:progress 实时刷新进度条]
-  A1 --> A2[读取完成 → 隐藏进度条]
-  A2 --> P{文件 > 3MiB 且未加载完?}
+  A[打开文件 file-editor:info / read（默认 maxBytes=2MiB）] --> A1[远端文件：流式读取，file-editor:progress 实时刷新进度条]
+  A1 --> A2[读取完成：完整内容则隐藏进度条；前缀预览则保持进度条显示]
+  A2 --> P{文件 > 2MiB 且未加载完?}
   P -->|否| B[完整内容 → 查询恢复副本 file-editor:backups]
-  P -->|是| P1[只读预览前 3MiB + 底部预览条（10MiB / 15MiB / 完整加载）]
-  P1 -->|点击 10 / 15MiB| P2[重置为对应前缀只读预览] --> P1
-  P1 -->|完整加载（≤ 30MiB）| P3[重置为完整内容并恢复可编辑] --> B
+  P -->|是| P1[只读预览前 2MiB + 进度条保持显示（右侧文字按钮：10MiB / 15MiB / 完整加载）]
+  P1 -->|点击 10 / 15MiB / 重新加载| P0[进度条工作中：清空内容区并将编辑器锁为只读]
+  P0 --> P2[重置为对应前缀只读预览（失败恢复原内容）] --> P1
+  P1 -->|完整加载（≤ 30MiB）| P3[进度条工作中清空内容区并锁为只读 → 重置为完整内容并恢复可编辑（失败恢复原内容）] --> B
   P1 -->|> 30MiB 选择在 VS Code 中打开| P4[打开原始文件：本地直接打开 / 远端下载到下载目录后打开]
   B -->|有副本| C[弹出恢复弹窗：按时间列出 ≤ 5 个版本]
   C -->|恢复所选| D[file-editor:backup-read → 写入编辑器（仍是未保存状态）]
