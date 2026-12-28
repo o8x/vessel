@@ -328,6 +328,20 @@ function entryType(attrs) {
   return 'file';
 }
 
+/* 解析软连接指向的目标类型（仅用于区分「指向目录的软连接」和普通软连接）：
+   目标目录 → 返回 'dir'，其余 / stat 失败 → 保留 'link'。 */
+function followLinkType(sftp, target) {
+  return new Promise((resolve) => {
+    sftp.stat(target, (err, attrs) => {
+      if (err || !attrs) {
+        resolve('link');
+        return;
+      }
+      resolve(entryType(attrs) === 'dir' ? 'dir' : 'link');
+    });
+  });
+}
+
 function listDir(id, dir) {
   const entry = get(id);
   if (!entry) return Promise.resolve({ ok: false, error: 'not-connected', code: 'not-connected' });
@@ -344,22 +358,35 @@ function listDir(id, dir) {
         }
         const entries = items.map((item) => {
           const attrs = item.attrs || {};
+          const isSymlink = typeof attrs.isSymbolicLink === 'function' && attrs.isSymbolicLink();
           return {
             name: item.filename,
             type: entryType(attrs),
             size: Number(attrs.size) || 0,
             mtime: (Number(attrs.mtime) || 0) * 1000,
             mode: Number(attrs.mode) || 0,
+            isSymlink,
           };
         });
-        entries.sort((a, b) => {
-          const aDir = a.type === 'dir' ? 0 : 1;
-          const bDir = b.type === 'dir' ? 0 : 1;
-          if (aDir !== bDir) return aDir - bDir;
-          return a.name.localeCompare(b.name);
+        // 软连接默认按 link 返回；指向目录的软连接解析为 dir（保留 isSymlink 供界面标蓝 /
+        // 权限列继续显示 l）。只对软连接额外 stat，普通条目无额外开销。
+        Promise.all(
+          entries.map((entry) => {
+            if (!entry.isSymlink || entry.type !== 'link') return null;
+            return followLinkType(sftp, path.posix.join(base, entry.name)).then((type) => {
+              if (type === 'dir') entry.type = 'dir';
+            });
+          })
+        ).then(() => {
+          entries.sort((a, b) => {
+            const aDir = a.type === 'dir' ? 0 : 1;
+            const bDir = b.type === 'dir' ? 0 : 1;
+            if (aDir !== bDir) return aDir - bDir;
+            return a.name.localeCompare(b.name);
+          });
+          const parent = base === '/' ? '/' : path.posix.dirname(base);
+          resolve({ ok: true, path: base, parent, home: entry.home, entries });
         });
-        const parent = base === '/' ? '/' : path.posix.dirname(base);
-        resolve({ ok: true, path: base, parent, home: entry.home, entries });
       });
     });
   });

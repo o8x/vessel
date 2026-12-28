@@ -1739,7 +1739,7 @@ body.file-window .fm-tree-row {
   background: var(--fm-row-hover-bg, var(--color-surface-2));
 }
 .fm-tree-row.selected {
-  background: var(--color-accent-soft);
+  background: var(--fm-row-selected-bg, var(--color-accent-soft));
   color: var(--color-accent);
   box-shadow: inset calc(2 * var(--fm-unit, 1px)) 0 0 var(--color-accent);
 }
@@ -1767,6 +1767,10 @@ body.file-window .fm-tree-row {
   text-overflow: ellipsis;
   /* 只放大文字字号，不改变 .fm-tree-row 的行高（1.85em 仍以 .fm-root 字号为准）。 */
   font-size: calc(1em * var(--fm-list-content-scale, 1.1));
+}
+/* 软连接目录：目录树名称与列表文件名使用蓝色字体区分。 */
+.fm-tree-row-symlink .fm-tree-label {
+  color: var(--fm-symlink-color, #2563eb);
 }
 .fm-tree-spinner {
   flex: 0 0 auto;
@@ -1868,7 +1872,7 @@ body.file-window .fm-tree-row {
   background: var(--fm-row-hover-bg, var(--color-surface-2));
 }
 .fm-row.selected {
-  background: var(--color-accent-soft);
+  background: var(--fm-row-selected-bg, var(--color-accent-soft));
   box-shadow: inset calc(2 * var(--fm-unit, 1px)) 0 0 var(--color-accent);
 }
 /* 单元格：文件名 / 体积 / 权限 / 时间（各自独立成列）。 */
@@ -1941,6 +1945,10 @@ body.file-window .fm-tree-row {
   white-space: nowrap;
   /* 列表文字按 --fm-list-content-scale 放大；.fm-row 自身字号不变，行高仍为 1.9em。 */
   font-size: calc(1em * var(--fm-list-content-scale, 1.1));
+}
+/* 软连接目录行：文件名改为蓝色字体。 */
+.fm-row-symlink-dir .fm-cell-name {
+  color: var(--fm-symlink-color, #2563eb);
 }
 .fm-cell-size,
 .fm-cell-time,

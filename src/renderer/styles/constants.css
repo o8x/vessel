@@ -82,6 +82,8 @@
   --color-accent-soft-2: color-mix(in srgb, var(--color-accent) 20%, transparent);
   --color-accent-line: color-mix(in srgb, var(--color-accent) 48%, transparent);
   --focus-ring: 0 0 0 2px color-mix(in srgb, var(--color-accent) 14%, transparent);
+  /* 文件 / 文件夹列表选中行底色：比通用 --color-accent-soft 更浅一档，避免选中态过深。 */
+  --fm-row-selected-bg: color-mix(in srgb, var(--color-accent) 9%, transparent);
 }
 
 /* 白天模式 */
@@ -117,6 +119,8 @@
   --fm-dir-row-bg: rgba(255, 255, 255, 0.72);
   /* 文件 / 文件夹列表行鼠标悬停底色（文件行与目录树行共用）。 */
   --fm-row-hover-bg: var(--color-surface-2);
+  /* 软连接目录的字体颜色（浅色模式偏深蓝，白底清晰）。 */
+  --fm-symlink-color: #2563eb;
   /* 窗口失焦时自绘红绿灯的灰底 */
   --traffic-inactive: rgba(0, 0, 0, 0.18);
   /* 透明悬浮球拖动时的淡圆底（浅色模式：深色底；暗色模式在下方覆盖为浅色底） */
@@ -156,6 +160,8 @@
   --fm-dir-row-bg: rgba(255, 255, 255, 0.04);
   /* 暗色下的列表行悬停底色：比 --color-surface-2 更亮一档，确保鼠标悬停清晰可辨。 */
   --fm-row-hover-bg: rgba(255, 255, 255, 0.14);
+  /* 软连接目录的字体颜色（暗色模式用较浅的蓝色保证可读）。 */
+  --fm-symlink-color: #6cb6ff;
 }
 
 /*
@@ -180,6 +186,7 @@
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
   --color-accent-soft-2: color-mix(in srgb, var(--color-accent) 26%, transparent);
   --color-accent-line: color-mix(in srgb, var(--color-accent) 58%, transparent);
+  --fm-row-selected-bg: color-mix(in srgb, var(--color-accent) 12%, transparent);
   --shadow-raise: none;
   /* 玻璃下目录行用更淡的白色叠层，保持「略亮」而不遮挡材质。 */
   --fm-dir-row-bg: rgba(255, 255, 255, 0.1);

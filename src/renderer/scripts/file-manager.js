@@ -647,7 +647,11 @@
           const dirs = result && result.ok
             ? result.entries
                 .filter((entry) => entry.type === 'dir')
-                .map((entry) => ({ name: entry.name, path: joinPath(path, entry.name) }))
+                .map((entry) => ({
+                  name: entry.name,
+                  path: joinPath(path, entry.name),
+                  isSymlink: Boolean(entry.isSymlink),
+                }))
             : [];
           state.children.set(path, dirs);
           return dirs;
@@ -690,13 +694,14 @@
       return items;
     }
 
-    function makeTreeRow(name, path, depth) {
+    function makeTreeRow(name, path, depth, isSymlink) {
       const expanded = state.expanded.has(path);
       // 缩进：基准 6px + 每层 14px，按缩放系数换算（内嵌面板放大后缩进同步放大）。
       const row = el('div', {
         class: 'fm-tree-row',
         style: `padding-left:calc(${6 + depth * 14}px * var(--fm-scale, 1))`,
       });
+      if (isSymlink) row.classList.add('fm-tree-row-symlink');
       const caret = el('span', { class: `fm-tree-caret${expanded ? ' open' : ''}` });
       caret.innerHTML = Icons.caretRight(11);
       caret.addEventListener('click', (event) => {
@@ -735,14 +740,14 @@
 
     function renderTree() {
       treeEl.innerHTML = '';
-      const render = (name, path, depth) => {
-        treeEl.appendChild(makeTreeRow(name, path, depth));
+      const render = (name, path, depth, isSymlink) => {
+        treeEl.appendChild(makeTreeRow(name, path, depth, isSymlink));
         if (!state.expanded.has(path)) return;
         const kids = state.children.get(path);
         if (!kids) return;
-        for (const child of kids) render(child.name, child.path, depth + 1);
+        for (const child of kids) render(child.name, child.path, depth + 1, child.isSymlink);
       };
-      render('/', '/', 0);
+      render('/', '/', 0, false);
     }
 
     function scrollTreeToSelected() {
@@ -933,9 +938,12 @@
         // 目录不显示体积（SFTP 返回的 size 对目录没有意义），权限 / 时间照常显示。
         const size = el('span', { class: 'fm-cell-size' }, formatEntrySize(entry));
         const time = el('span', { class: 'fm-cell-time' }, formatTime(entry.mtime));
-        const perm = el('span', { class: 'fm-cell-perm' }, formatMode(entry.mode, entry.type));
+        const perm = el('span', { class: 'fm-cell-perm' }, formatMode(entry.mode, entry.isSymlink ? 'link' : entry.type));
         row.append(checkCell, icon, name, size, perm, time);
-        if (isDir) row.classList.add('fm-row-dir');
+        if (isDir) {
+          row.classList.add('fm-row-dir');
+          if (entry.isSymlink) row.classList.add('fm-row-symlink-dir');
+        }
 
         // 单击行：选中该文件（Shift 连选 / Ctrl·Cmd 增删）；点复选框 = 勾选 / 取消勾选。
         row.addEventListener('click', (event) => {
@@ -1205,7 +1213,7 @@
         ...ordered.map((entry) => [
           entry.name,
           formatEntrySize(entry),
-          formatMode(entry.mode, entry.type),
+          formatMode(entry.mode, entry.isSymlink ? 'link' : entry.type),
           formatTime(entry.mtime),
         ]),
       ];

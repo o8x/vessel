@@ -57,6 +57,8 @@
 | `--fm-list-content-scale` | `1.1`（文件 / 文件夹列表文字与图标的放大比例：只放大列表内容本身、不改变行高，内嵌面板随终端字号等比缩放，见 §8.6） |
 | `--fm-dir-row-bg` | 文件列表目录行底色（比文件行略亮）：浅色 `rgba(255,255,255,.72)`、暗色 `rgba(255,255,255,.04)`、Liquid Glass `rgba(255,255,255,.1)`；独立文件窗口跟随主题，使用同一套深浅值 |
 | `--fm-row-hover-bg` | 文件 / 文件夹列表行鼠标悬停底色（`.fm-row` / `.fm-tree-row` 共用）：浅色 `var(--color-surface-2)`、暗色 `rgba(255,255,255,.14)`（比暗色 `--color-surface-2` 更亮，悬停清晰可辨），见 §8.6 |
+| `--fm-row-selected-bg` | 文件 / 文件夹列表选中行底色（`.fm-row.selected` / `.fm-tree-row.selected`）：`color-mix(in srgb, var(--color-accent) 9%, transparent)`，Liquid Glass 下 12%（比通用 `--color-accent-soft` 更浅），见 §8.6 |
+| `--fm-symlink-color` | 软连接目录名称颜色：浅色 `#2563eb`、暗色 `#6cb6ff`（列表文件名与目录树标签共用），见 §8.6 |
 | `--traffic-size` / `--traffic-glyph-size` | 9px / 6px（头栏自绘小红绿灯的圆点直径与悬浮符号尺寸） |
 | `--traffic-close` / `--traffic-minimize` / `--traffic-zoom` / `--traffic-inactive` | `#ff5f57` / `#febc2e` / `#28c840` / 失焦灰（浅色 `rgba(0,0,0,.18)`、深色 `rgba(255,255,255,.28)`） |
 | `--radius-window` | 10px |
