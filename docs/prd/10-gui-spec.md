@@ -54,7 +54,9 @@
 | `--fm-unit` | `calc(var(--file-font-size) / 12)`（内嵌面板的等比缩放单位 =「基准像素」在当前字号下的长度；面板内固定 px 尺寸按 `calc(N * var(--fm-unit))` 换算 → 放大字号时整体等比放大。独立文件 / 传输窗口固定 `1px`，尺寸不变，见 §8.6）。**右键菜单 `.fm-menu` 内把它覆盖为 `--menu-unit`（恒为 `1px`）→ 菜单字号固定 13px，不随终端字号缩放** |
 | `--menu-font-size` / `--menu-unit` | `13px` / `1px`（右键菜单的固定字号与固定缩放单位：终端 / 文件管理 / 文件传输的右键菜单共用 `.fm-menu`，菜单内所有固定 px 尺寸按 `--menu-unit` 换算 → 恒为固定值，不随终端字号 / 面板字号变化，见 §8.6） |
 | `--fm-scale` | 纯数字（终端字号 ÷ 12，由 `terminal.js` 写入；用于「用户可拖动的 px 布局值」——目录树宽 / 各列列宽 / 目录树缩进；独立文件 / 传输窗口没有该变量 → 取 1，见 §8.6） |
+| `--fm-list-content-scale` | `1.1`（文件 / 文件夹列表文字与图标的放大比例：只放大列表内容本身、不改变行高，内嵌面板随终端字号等比缩放，见 §8.6） |
 | `--fm-dir-row-bg` | 文件列表目录行底色（比文件行略亮）：浅色 `rgba(255,255,255,.72)`、暗色 `rgba(255,255,255,.04)`、Liquid Glass `rgba(255,255,255,.1)`；独立文件窗口跟随主题，使用同一套深浅值 |
+| `--fm-row-hover-bg` | 文件 / 文件夹列表行鼠标悬停底色（`.fm-row` / `.fm-tree-row` 共用）：浅色 `var(--color-surface-2)`、暗色 `rgba(255,255,255,.14)`（比暗色 `--color-surface-2` 更亮，悬停清晰可辨），见 §8.6 |
 | `--traffic-size` / `--traffic-glyph-size` | 9px / 6px（头栏自绘小红绿灯的圆点直径与悬浮符号尺寸） |
 | `--traffic-close` / `--traffic-minimize` / `--traffic-zoom` / `--traffic-inactive` | `#ff5f57` / `#febc2e` / `#28c840` / 失焦灰（浅色 `rgba(0,0,0,.18)`、深色 `rgba(255,255,255,.28)`） |
 | `--radius-window` | 10px |

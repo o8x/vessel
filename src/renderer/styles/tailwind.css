@@ -1344,15 +1344,16 @@ body.file-window .select-menu .select-group-title {
   --fm-row-height: 1.9em;
   --fm-control-height: 1.7em;
 }
-/* 目录树 / 列表里的图标：SVG 自带 11px / 13px 的固定属性值，这里按字号换算成等比尺寸。 */
+/* 目录树 / 列表里的图标：SVG 自带 11px / 13px 的固定属性值，这里按字号换算成等比尺寸，
+   并乘以列表内容放大比例（--fm-list-content-scale，只放大图标本身，不影响行高）。 */
 .fm-tree-caret svg {
-  width: calc(11 * var(--fm-unit, 1px));
-  height: calc(11 * var(--fm-unit, 1px));
+  width: calc(11 * var(--fm-unit, 1px) * var(--fm-list-content-scale, 1.1));
+  height: calc(11 * var(--fm-unit, 1px) * var(--fm-list-content-scale, 1.1));
 }
 .fm-tree-icon svg,
 .fm-cell-icon svg {
-  width: calc(13 * var(--fm-unit, 1px));
-  height: calc(13 * var(--fm-unit, 1px));
+  width: calc(13 * var(--fm-unit, 1px) * var(--fm-list-content-scale, 1.1));
+  height: calc(13 * var(--fm-unit, 1px) * var(--fm-list-content-scale, 1.1));
 }
 /* 终端窗口里的右键菜单挂在 <body> 上（不在面板内）：字号固定 14px、不随终端字号缩放
    （见上方 .fm-menu 规则）；下拉菜单（.select-menu）才按终端字号等比缩放。 */
@@ -1735,7 +1736,7 @@ body.file-window .fm-tree-row {
   cursor: default;
 }
 .fm-tree-row:hover {
-  background: var(--color-surface-2);
+  background: var(--fm-row-hover-bg, var(--color-surface-2));
 }
 .fm-tree-row.selected {
   background: var(--color-accent-soft);
@@ -1764,6 +1765,8 @@ body.file-window .fm-tree-row {
 .fm-tree-label {
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 只放大文字字号，不改变 .fm-tree-row 的行高（1.85em 仍以 .fm-root 字号为准）。 */
+  font-size: calc(1em * var(--fm-list-content-scale, 1.1));
 }
 .fm-tree-spinner {
   flex: 0 0 auto;
@@ -1811,6 +1814,7 @@ body.file-window .fm-tree-row {
   position: relative;
   padding: 0 calc(4 * var(--fm-unit, 1px));
   white-space: nowrap;
+  font-size: calc(1em * var(--fm-list-content-scale, 1.1));
 }
 /* 可排序列头：点击切换升 / 降序，右侧显示箭头。 */
 .fm-sortable {
@@ -1861,7 +1865,7 @@ body.file-window .fm-tree-row {
   background: var(--fm-dir-row-bg);
 }
 .fm-row:hover {
-  background: var(--color-surface-2);
+  background: var(--fm-row-hover-bg, var(--color-surface-2));
 }
 .fm-row.selected {
   background: var(--color-accent-soft);
@@ -1935,6 +1939,8 @@ body.file-window .fm-tree-row {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* 列表文字按 --fm-list-content-scale 放大；.fm-row 自身字号不变，行高仍为 1.9em。 */
+  font-size: calc(1em * var(--fm-list-content-scale, 1.1));
 }
 .fm-cell-size,
 .fm-cell-time,
@@ -1943,8 +1949,8 @@ body.file-window .fm-tree-row {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  /* 与文件名 / 表头同号（1em）：中英文观感一致（原来 0.92em 会显得中文更大）。 */
-  font-size: 1em;
+  /* 与文件名 / 表头同号（1em × 放大比例）：中英文观感一致。 */
+  font-size: calc(1em * var(--fm-list-content-scale, 1.1));
   color: var(--color-fg-muted);
 }
 /* 时间列表头：只有「时间」标签（上传已在目录树右键菜单，分离按钮已移到路径行） */
