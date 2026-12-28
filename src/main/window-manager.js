@@ -222,8 +222,9 @@ function markTerminalResizing(win) {
 function requestTerminalSnap(win, payload) {
   if (!isTerminalWindow(win) || win.isMaximized() || win.isFullScreen()) return { ok: false };
   if (isBallMode(win)) return { ok: false }; // 悬浮球动画期间不整格对齐
-  // 双击标题栏切到最小尺寸 / 还原期间保持目标几何精确，不被整格对齐改动。
-  if (win.__customZoom) return { ok: false };
+  // 双击标题栏切到最小尺寸 / 还原期间保持目标几何精确，不被整格对齐改动；
+  // 仅放行渲染层在进入 / 恢复临时态后显式请求的那一次行高适配（allowCustomZoom）。
+  if (win.__customZoom && !(payload && payload.allowCustomZoom)) return { ok: false };
   const [currentWidth, currentHeight] = win.getContentSize();
   const minWidth = Math.round(win.getMinimumSize()[0]) || 0;
   const minHeight = Math.round(win.getMinimumSize()[1]) || 0;

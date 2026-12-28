@@ -191,6 +191,8 @@
   // 字体临时 12px + 隐藏内嵌文件管理，再次双击（或手动改尺寸退出该状态）时恢复。
   let miniZoomActive = false;
   let miniZoomPrevFilesOpen = false;
+  // 双击缩小 / 恢复后等窗口动画停稳再执行一次整行 / 整列适配（允许在最小化临时态下放行）。
+  let zoomSnapPending = false;
   let settingsFontFamily = '';
   let fontBadge = null;
   let showLines = false; // 左侧行号（默认关闭）
@@ -1087,11 +1089,12 @@
     syncPtySizeFor(rec);
   }
 
-  function fitIfNeeded(force) {
+  function fitIfNeeded(force, snapOptions) {
     if (ballMode) return;
     for (const rec of paneRecords) fitRecord(rec, force);
+    const opts = snapOptions || {};
     // 分屏时窗口内容由两块终端组成，整窗「按整格收缩」的 chrome 计算不再成立，跳过。
-    if (!splitActive()) snapExactSize();
+    if (!splitActive() && !opts.skipSnap) snapExactSize(Boolean(opts.allowCustomZoom));
     updateRowHeightVar();
     scheduleGutter();
     if (sizeEl && !sizeEl.classList.contains('hidden')) showSizeBadge();
@@ -1146,7 +1149,7 @@
      - 余量为正（底部 / 右侧剩一条带）→ 收窗口；
      - 余量为负（最后一行 / 列被裁掉一点）→ 放窗口。
      chrome = 窗口内容尺寸 − 终端区尺寸（头栏 / 分隔线 / 文件面板 / 状态栏等固定部分）。 */
-  function snapExactSize() {
+  function snapExactSize(allowCustomZoom) {
     if (!term || !term.rows || !term.cols || !host) return;
     if (dragSuspected) return; // 拖动中：等松手（主进程会发 recalibrate）后再对齐
     const { width: cellWidth, height: cellHeight } = readCellSize();
@@ -1163,6 +1166,9 @@
     if (Math.abs(targetHeight - window.innerHeight) >= 2) payload.height = targetHeight;
     if (Math.abs(targetWidth - window.innerWidth) >= 2) payload.width = targetWidth;
     if (!Object.keys(payload).length) return;
+    // 双击最小化临时态下平时禁止整格对齐以保持动画目标精确；
+    // 进入 / 恢复临时态完成后的那一次显式适配允许放行（见 zoomSnapPending）。
+    if (allowCustomZoom) payload.allowCustomZoom = true;
     const snap = window.ships && window.ships.terminal && window.ships.terminal.snapSize;
     if (typeof snap === 'function') snap(payload);
   }
@@ -1194,13 +1200,13 @@
     return miniZoomActive ? ZOOM_MINI_FONT_SIZE : fontSize;
   }
 
-  function applyFontSize(value) {
+  function applyFontSize(value, snapOptions) {
     if (!term) return;
     for (const rec of paneRecords) {
       if (rec.term) rec.term.options.fontSize = value;
     }
     applyHeaderFontSize(value);
-    fitIfNeeded(true);
+    fitIfNeeded(true, snapOptions);
     syncPtySize();
   }
 
@@ -1308,7 +1314,11 @@
     clearTimeout(metricsTimer);
     metricsTimer = setTimeout(() => {
       dragSuspected = false;
-      fitIfNeeded(true);
+      // 双击最小化 / 恢复动画结束后做一次显式的行高适配（临时态下也放行），
+      // 确保终端铺满、不留下半行空白。
+      const opts = zoomSnapPending ? { allowCustomZoom: true } : null;
+      zoomSnapPending = false;
+      fitIfNeeded(true, opts);
       logWindowMetrics();
     }, 120);
   }
@@ -3119,16 +3129,19 @@
   function enterMiniZoom() {
     if (miniZoomActive) return;
     miniZoomActive = true;
+    zoomSnapPending = true;
     miniZoomPrevFilesOpen = Boolean(filesApi && typeof filesApi.isOpen === 'function' && filesApi.isOpen());
     if (filesApi && typeof filesApi.hide === 'function') filesApi.hide();
-    if (term) applyFontSize(effectiveFontSize());
+    // 先切字号并 fit 网格；窗口动画停稳后再由 onWindowResize 做一次整行 / 整列适配。
+    if (term) applyFontSize(effectiveFontSize(), { skipSnap: true });
   }
 
   /* 退出最小窗口临时态：恢复底层字号；缩小时原本展开的内嵌文件管理重新展开。 */
   function exitMiniZoom() {
     if (!miniZoomActive) return;
     miniZoomActive = false;
-    if (term) applyFontSize(effectiveFontSize());
+    zoomSnapPending = true;
+    if (term) applyFontSize(effectiveFontSize(), { skipSnap: true });
     const reopenFiles = miniZoomPrevFilesOpen;
     miniZoomPrevFilesOpen = false;
     if (reopenFiles && sshTarget && filesApi && typeof filesApi.show === 'function') filesApi.show();
