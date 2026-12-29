@@ -424,6 +424,29 @@
   width: 100%;
   height: 100%;
 }
+/* 二维码 / Data Matrix 参数区：与左侧 150px 图框对齐，控件高度收紧。 */
+.qr-params {
+  gap: 4px;
+}
+.qr-params .select-trigger {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.qr-params .segment {
+  padding: 1px;
+}
+.qr-params .segment button {
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.qr-params .btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+  line-height: 1;
+}
 .qr-note {
   margin-top: 0;
   text-align: center;
@@ -2413,9 +2436,104 @@ body.file-window .fm-tree-row {
 .section.hidden {
   display: none;
 }
-/* 编码转换有 6 个连续输入框，使用更紧凑的字段间距。 */
-.section.encode-fields {
-  gap: 8px;
+/* 文本处理：左侧输入 / 右侧高亮结果编辑器并排。 */
+.encode-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.encode-pair > * {
+  min-width: 0;
+}
+.encode-pair .field {
+  height: var(--encode-box-height, 240px);
+  padding: 8px 10px;
+  resize: none;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.encode-result-editor {
+  position: relative;
+}
+.encode-result-editor .CodeMirror {
+  height: var(--encode-box-height, 240px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.encode-result-editor .CodeMirror:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+}
+.encode-result-editor .CodeMirror-gutters {
+  background: var(--color-surface-2);
+  border-right: 1px solid var(--color-border);
+}
+.encode-result-editor .CodeMirror-linenumber {
+  color: var(--color-fg-muted);
+}
+.encode-result-editor .CodeMirror-lines {
+  padding: 8px 0;
+}
+.encode-result-editor .CodeMirror pre.CodeMirror-line,
+.encode-result-editor .CodeMirror pre.CodeMirror-line-like {
+  padding: 0 10px;
+}
+.encode-result-editor .CodeMirror-cursor {
+  border-left: 1px solid var(--color-fg);
+}
+.encode-result-editor .CodeMirror-selected,
+.encode-result-editor .CodeMirror-focused .CodeMirror-selected {
+  background: var(--color-accent-soft-2);
+}
+.encode-result-placeholder {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  pointer-events: none;
+  color: var(--color-fg-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.encode-result-editor:not(.is-empty) .encode-result-placeholder {
+  display: none;
+}
+.encode-result-editor .cm-s-default .cm-keyword,
+.encode-result-editor .cm-s-default .cm-atom {
+  color: var(--color-json-bool);
+}
+.encode-result-editor .cm-s-default .cm-number {
+  color: var(--color-json-num);
+}
+.encode-result-editor .cm-s-default .cm-def,
+.encode-result-editor .cm-s-default .cm-property,
+.encode-result-editor .cm-s-default .cm-tag,
+.encode-result-editor .cm-s-default .cm-variable-2 {
+  color: var(--color-json-key);
+}
+.encode-result-editor .cm-s-default .cm-string,
+.encode-result-editor .cm-s-default .cm-string-2 {
+  color: var(--color-json-str);
+}
+.encode-result-editor .cm-s-default .cm-comment {
+  color: var(--color-json-null);
+}
+.encode-result-editor .cm-s-default .cm-attribute {
+  color: var(--color-json-num);
+}
+.encode-result-editor .cm-s-default .cm-bracket {
+  color: var(--color-fg-muted);
 }
 /* 进制 / 单位转换的输入框一行三个，避免过宽。 */
 .section.radix-fields {
@@ -4164,16 +4282,17 @@ body.editor-window {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 5px 6px;
 }
 .text-tools-row-label {
-  flex: 0 0 auto;
-  min-width: 46px;
-  font-size: 10px;
+  flex: 0 0 60px;
+  width: 60px;
+  font-size: 11px;
   color: var(--color-fg-muted);
 }
-.text-tools-row .btn {
-  line-height: 1.3;
+.text-tools-row .segment {
+  align-self: center;
+  max-width: 100%;
 }
 .text-tools-stat {
   display: inline-flex;

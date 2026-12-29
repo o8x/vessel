@@ -1,25 +1,23 @@
 'use strict';
 
 (function registerEncodeTool() {
-  const { Icons, el, section, inputField, segmented, createSelect } = window.ShipsUI;
+  const { Icons, el, section, segmented, createSelect } = window.ShipsUI;
   const i18n = window.ShipsI18n;
 
   i18n.extend({
     zh: {
       tools: { encode: '文本处理' },
-      toolDesc: { encode: '文本编码转换、二维码 / Data Matrix、大小写与行处理、文本统计' },
+      toolDesc: { encode: '文本编解码转换、二维码 / Data Matrix、行处理、文本统计' },
       textTools: {
         section: '文本处理',
-        hint: '在「字符串」框输入后，可直接转换大小写、整理行或查看统计（会直接改写该框内容）。',
-        case: '大小写转换',
-        caseUpper: '全大写',
-        caseLower: '全小写',
-        caseCamel: '驼峰',
-        casePascal: '帕斯卡',
-        caseSnake: '下划线',
-        caseKebab: '短横线',
-        caseConstant: '常量',
-        caseTitle: '标题',
+        hint: '在左侧「字符串」框输入后，点击左侧输入框或用编解码分段开关选择方向与类型即可输出到右侧编辑器；行处理直接改写左侧文本。',
+        codec: '编解码',
+        modeEncode: '编码',
+        modeDecode: '解码',
+        codecBase64: 'Base64',
+        codecHex: '十六进制',
+        codecUrl: 'URL',
+        codecAscii: 'ASCII 十进制',
         lines: '行处理',
         lineDedupe: '去重',
         lineSortAsc: '升序',
@@ -36,20 +34,10 @@
         statUnique: '去重行',
       },
       encode: {
-        hint: '任意一侧输入即可实时互转（UTF-8）',
-        text: '字符串',
-        base64: 'Base64',
-        hex: '十六进制',
-        url: 'URL 编码',
-        urlDecode: 'URL 解码',
-        ascii: 'ASCII 十进制',
+        hint: '左侧输入文本，点击下方按钮转换，结果显示在右侧高亮编辑器',
         invalid: '无法解码',
-        textPlaceholder: '输入文本…',
-        base64Placeholder: '如 aGVsbG8=',
-        hexPlaceholder: '如 68 65 6c 6c 6f',
-        urlPlaceholder: '如 hello%20world',
-        urlDecodePlaceholder: '如 https://a.com/搜索?q=%E4%B8%AD%E6%96%87',
-        asciiPlaceholder: '如 104 101 108 108 111',
+        textPlaceholder: '字符串：输入文本…',
+        resultPlaceholder: '结果：转换结果会显示在这里…',
         qrCopy: '复制',
         qrDownload: '下载到本地',
         qrCopied: '已复制',
@@ -71,19 +59,17 @@
     },
     en: {
       tools: { encode: 'Text tools' },
-      toolDesc: { encode: 'Encodings, QR / Data Matrix, case and line tools, text statistics' },
+      toolDesc: { encode: 'Text codecs, QR / Data Matrix, line tools, text statistics' },
       textTools: {
         section: 'Text tools',
-        hint: 'Type in the “Text” box, then convert case, tidy lines or read the stats (it rewrites that box).',
-        case: 'Case',
-        caseUpper: 'UPPER',
-        caseLower: 'lower',
-        caseCamel: 'camelCase',
-        casePascal: 'PascalCase',
-        caseSnake: 'snake_case',
-        caseKebab: 'kebab-case',
-        caseConstant: 'CONSTANT',
-        caseTitle: 'Title Case',
+        hint: 'Type in the left “Text” box, then click the left input or pick direction and type with the codec segments to write the result to the editor on the right. Line tools rewrite the left text in place.',
+        codec: 'Codec',
+        modeEncode: 'Encode',
+        modeDecode: 'Decode',
+        codecBase64: 'Base64',
+        codecHex: 'Hex',
+        codecUrl: 'URL',
+        codecAscii: 'ASCII decimal',
         lines: 'Lines',
         lineDedupe: 'Dedupe',
         lineSortAsc: 'Sort ↑',
@@ -100,20 +86,10 @@
         statUnique: 'Unique lines',
       },
       encode: {
-        hint: 'Type on either side to convert live (UTF-8)',
-        text: 'Text',
-        base64: 'Base64',
-        hex: 'Hex',
-        url: 'URL',
-        urlDecode: 'URL decode',
-        ascii: 'ASCII decimal',
+        hint: 'Type on the left, click a button to convert; the result appears in the highlighted editor on the right',
         invalid: 'Invalid input',
-        textPlaceholder: 'Type text…',
-        base64Placeholder: 'e.g. aGVsbG8=',
-        hexPlaceholder: 'e.g. 68 65 6c 6c 6f',
-        urlPlaceholder: 'e.g. hello%20world',
-        urlDecodePlaceholder: 'e.g. https://a.com/search?q=%E4%B8%AD%E6%96%87',
-        asciiPlaceholder: 'e.g. 104 101 108 108 111',
+        textPlaceholder: 'Text: type text…',
+        resultPlaceholder: 'Result: the converted result appears here…',
         qrCopy: 'Copy',
         qrDownload: 'Download',
         qrCopied: 'Copied',
@@ -214,9 +190,79 @@
     }
   }
 
-  // 二维码：实时生成（矢量 SVG）。展示区固定 200×200；「尺寸」参数只决定导出 PNG 的边长。
+  /* 右侧结果编辑器（CodeMirror）高亮：编解码输出用对应 token 模式，
+     解码得到文本时自动识别 JSON / XML / CSS，否则使用通用文本高亮。 */
+  function registerResultModes() {
+    const CM = window.CodeMirror;
+    if (!CM) return;
+    const tokenMode = (rules) => ({
+      startState() {
+        return {};
+      },
+      copyState(state) {
+        return state;
+      },
+      token(stream) {
+        if (stream.eatSpace()) return null;
+        for (const [pattern, style] of rules) {
+          if (stream.match(pattern)) return style;
+        }
+        stream.next();
+        return null;
+      },
+    });
+    const defineTokenMode = (name, rules) => CM.defineMode(name, () => tokenMode(rules));
+    defineTokenMode('encode-text', [
+      [/^"(?:\\.|[^"\\])*"|^'(?:\\.|[^'\\])*'/, 'string'],
+      [/^https?:\/\/[^\s]+/, 'string'],
+      [/^%[0-9A-Fa-f]{2}/, 'keyword'],
+      [/^-?\d+(?:\.\d+)?/, 'number'],
+      [/^[{}\[\]:,;]/, 'bracket'],
+    ]);
+    defineTokenMode('encode-base64', [
+      [/^[A-Za-z0-9+/]{4,}/, 'string'],
+      [/^=+/, 'keyword'],
+      [/^[^\s]/, 'variable'],
+    ]);
+    defineTokenMode('encode-hex', [
+      [/^0x[0-9a-fA-F]{2}/, 'keyword'],
+      [/^[0-9a-fA-F]{2}(?=\s|$)/, 'number'],
+      [/^[^\s]/, 'variable'],
+    ]);
+    defineTokenMode('encode-ascii', [
+      [/^\d+/, 'number'],
+      [/^[^\s]/, 'variable'],
+    ]);
+    defineTokenMode('encode-url', [
+      [/^[a-z][a-z0-9+.-]*:\/\//i, 'string'],
+      [/^%[0-9A-Fa-f]{2}/, 'keyword'],
+      [/^[?&#=]/, 'bracket'],
+      [/^\d+/, 'number'],
+      [/^[^\s]/, 'variable'],
+    ]);
+  }
+
+  function detectTextMode(text) {
+    const CM = window.CodeMirror;
+    if (!CM) return 'encode-text';
+    const value = String(text == null ? '' : text).trim();
+    if (!value) return 'encode-text';
+    if (/^[\[{]/.test(value) && CM.modes && CM.modes.javascript) {
+      try {
+        JSON.parse(value);
+        return { name: 'javascript', json: true };
+      } catch (err) {
+        /* fall through */
+      }
+    }
+    if (/^<[!?a-zA-Z]/.test(value) && CM.modes && CM.modes.xml) return 'xml';
+    if (/^[.#]?[A-Za-z][\w-]*\s*\{[^}]*\}/.test(value) && CM.modes && CM.modes.css) return 'css';
+    return 'encode-text';
+  }
+
+  // 二维码：实时生成（矢量 SVG）。展示区固定 150×150；「尺寸」参数只决定导出 PNG 的边长。
   const QR_ERROR_CORRECTION = 'M';
-  const QR_BOX_SIZE = 200;
+  const QR_BOX_SIZE = 150;
 
   const DM_SQUARE_VERSIONS = [
     '10x10', '12x12', '14x14', '16x16', '18x18', '20x20', '22x22', '24x24', '26x26',
@@ -260,39 +306,79 @@
 
   function mount(container) {
     container.classList.add('encode-root');
+    registerResultModes();
 
-    function area(label, placeholder, rows) {
-      const input = el('textarea', {
-        class: 'field font-mono',
-        rows: String(rows || 2),
-        spellcheck: 'false',
-        placeholder,
+    const textInput = el('textarea', {
+      class: 'field font-mono',
+      rows: '10',
+      spellcheck: 'false',
+      placeholder: i18n.t('encode.textPlaceholder'),
+    });
+
+    // 右侧结果：支持高亮 / 换行的 CodeMirror 编辑器（无行号；不可用时回退为普通文本框）。
+    const resultHost = el('div', { class: 'encode-result-editor is-empty' });
+    let resultEditor = null;
+    const fallbackOutput = el('textarea', {
+      class: 'field font-mono encode-result-fallback',
+      rows: '10',
+      spellcheck: 'false',
+      readonly: 'readonly',
+      placeholder: i18n.t('encode.resultPlaceholder'),
+    });
+    if (window.CodeMirror) {
+      resultEditor = window.CodeMirror(resultHost, {
+        value: '',
+        mode: 'encode-text',
+        lineNumbers: false,
+        lineWrapping: true,
+        tabSize: 2,
+        indentUnit: 2,
+        spellcheck: false,
+        readOnly: true,
       });
-      return { input, wrapper: inputField(label, input) };
+      // 点击 / 聚焦结果编辑器时不滚动外层 #content，避免工具标题被带着收起。
+      const cmInput = resultEditor.display && resultEditor.display.input;
+      if (cmInput && typeof cmInput.getField === 'function') {
+        cmInput.focus = function focusResultEditor() {
+          const field = cmInput.getField();
+          if (!field || typeof field.focus !== 'function') return;
+          try {
+            field.focus({ preventScroll: true });
+          } catch (err) {
+            field.focus();
+          }
+        };
+      }
+      resultHost.appendChild(el('div', { class: 'encode-result-placeholder' }, i18n.t('encode.resultPlaceholder')));
+      const syncPlaceholder = () => resultHost.classList.toggle('is-empty', !resultEditor.getValue());
+      resultEditor.on('change', syncPlaceholder);
+      syncPlaceholder();
+    } else {
+      resultHost.classList.remove('is-empty');
+      resultHost.appendChild(fallbackOutput);
     }
 
-    // 第一个「字符串」框更高（其余转换结果保持两行），并提供更大的编辑区域。
-    const textField = area(i18n.t('encode.text'), i18n.t('encode.textPlaceholder'), 5);
-    const base64Field = area(i18n.t('encode.base64'), i18n.t('encode.base64Placeholder'));
-    const hexField = area(i18n.t('encode.hex'), i18n.t('encode.hexPlaceholder'));
-    const urlField = area(i18n.t('encode.url'), i18n.t('encode.urlPlaceholder'));
-    const urlDecodeField = area(i18n.t('encode.urlDecode'), i18n.t('encode.urlDecodePlaceholder'));
-    const asciiField = area(i18n.t('encode.ascii'), i18n.t('encode.asciiPlaceholder'));
+    function setOutput(text, mode) {
+      const value = String(text == null ? '' : text);
+      if (resultEditor) {
+        resultEditor.setOption('mode', mode || detectTextMode(value));
+        resultEditor.setValue(value);
+        resultEditor.clearHistory();
+        resultEditor.refresh();
+      } else {
+        fallbackOutput.value = value;
+      }
+    }
 
-    const fields = {
-      text: textField.input,
-      base64: base64Field.input,
-      hex: hexField.input,
-      url: urlField.input,
-      urlDecode: urlDecodeField.input,
-      ascii: asciiField.input,
-    };
+    function setInputInvalid(invalid) {
+      textInput.classList.toggle('invalid', Boolean(invalid));
+    }
 
-    let syncing = false;
+    let updateStats = () => {};
 
     // 二维码区：左侧二维码，右侧可调参数（纠错等级 / 尺寸 / 边距）+ 复制 / 下载按钮。
-    // 数据源固定为最上面的「字符串」框内容。
-    // 展示区固定 200×200（与参数无关，避免整行跳动）；size 只用于导出 PNG。
+    // 数据源固定为左侧「字符串」框内容。
+    // 展示区固定 150×150（与参数无关，避免整行跳动）；size 只用于导出 PNG。
     const params = { ec: QR_ERROR_CORRECTION, size: 1024, version: 0, margin: 1 };
     const qrBox = el('div', { class: 'qr-box', style: `width:${QR_BOX_SIZE}px;height:${QR_BOX_SIZE}px` });
     const qrNote = el('div', { class: 'qr-note' }, '');
@@ -325,7 +411,7 @@
       },
       { className: 'segment-compact segment-even' }
     );
-    // 「尺寸」= 导出（复制 / 下载）PNG 的边长；展示始终 200×200，故无需重绘。
+    // 「尺寸」= 导出（复制 / 下载）PNG 的边长；展示始终 150×150，故无需重绘。
     const sizeControl = createSelect({
       options: [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` })),
       value: params.size,
@@ -360,9 +446,9 @@
       },
     });
 
-    const qrActions = el('div', { class: 'mt-1 flex items-center gap-2' });
+    const qrActions = el('div', { class: 'flex items-center gap-2' });
     qrActions.append(qrCopyBtn, qrDownloadBtn);
-    const qrParams = el('div', { class: 'flex min-w-0 flex-1 flex-col gap-2' });
+    const qrParams = el('div', { class: 'qr-params flex min-w-0 flex-1 flex-col' });
     qrParams.append(
       paramRow(i18n.t('encode.qrEc'), ecControl.root),
       paramRow(i18n.t('encode.qrSize'), sizeControl.el),
@@ -439,141 +525,151 @@
     qrCopyBtn.addEventListener('click', copyQr);
     qrDownloadBtn.addEventListener('click', downloadQr);
 
-    function setError(field, invalid) {
-      field.style.borderColor = invalid ? 'var(--color-danger)' : '';
-    }
-
-    function renderFrom(field, bytes, text) {
-      syncing = true;
-      if (field !== fields.text) fields.text.value = text;
-      if (field !== fields.base64) fields.base64.value = bytesToBase64(bytes);
-      if (field !== fields.hex) fields.hex.value = bytesToHex(bytes);
-      if (field !== fields.url) fields.url.value = encodeUrl(text);
-      if (field !== fields.urlDecode) fields.urlDecode.value = decodeUrl(text);
-      if (field !== fields.ascii) fields.ascii.value = bytesToAscii(bytes);
-      syncing = false;
-      // 二维码 / Data Matrix 数据源固定取最上面的「字符串」框内容。
-      renderQr(fields.text.value);
-      renderDm(fields.text.value);
-    }
-
-    function handle(field) {
-      if (syncing) return;
-      const value = field.value;
-      if (!value.trim()) {
-        syncing = true;
-        for (const key of Object.keys(fields)) {
-          if (fields[key] !== field) fields[key].value = '';
-          setError(fields[key], false);
-        }
-        syncing = false;
-        renderQr('');
-        renderDm('');
-        return;
-      }
-
-      let bytes;
-      let text;
-      if (field === fields.text) {
-        text = value;
-        bytes = encoder.encode(value);
-      } else if (field === fields.base64) {
-        bytes = base64ToBytes(value);
-        text = bytes ? decoder.decode(bytes) : '';
-      } else if (field === fields.hex) {
-        bytes = hexToBytes(value);
-        text = bytes ? decoder.decode(bytes) : '';
-      } else if (field === fields.ascii) {
-        bytes = asciiToBytes(value);
-        text = bytes ? decoder.decode(bytes) : '';
-      } else if (field === fields.url) {
-        // URL 编码保留 `%`，可能出现孤立 `%`；用容错反转义避免据此报错。
-        text = decodeUrl(value);
-        bytes = encoder.encode(text);
-      } else {
-        // URL 解码：容错反转义，还原中文等字符（不报错、尽量还原）。
-        text = decodeUrl(value);
-        bytes = encoder.encode(text);
-      }
-
-      if (bytes == null) {
-        setError(field, true);
-        return;
-      }
-      setError(field, false);
-      renderFrom(field, bytes, text);
-    }
-
-    for (const key of Object.keys(fields)) {
-      fields[key].addEventListener('input', () => handle(fields[key]));
-      fields[key].addEventListener('blur', () => handle(fields[key]));
-    }
-
     const body = section();
-    body.classList.add('encode-fields');
-    body.append(
-      textField.wrapper,
-      base64Field.wrapper,
-      hexField.wrapper,
-      urlField.wrapper,
-      urlDecodeField.wrapper,
-      asciiField.wrapper
-    );
+    const pair = el('div', { class: 'encode-pair' });
+    pair.append(textInput, resultHost);
+    body.appendChild(pair);
+    textInput.addEventListener('input', () => {
+      setInputInvalid(false);
+      renderQr(textInput.value);
+      renderDm(textInput.value);
+      updateStats();
+    });
+    // 点击左侧输入框也按当前编解码开关执行一次转换。
+    textInput.addEventListener('click', () => runCodec());
 
     /* ------------------------------ 文本处理 ------------------------------
-       作用于最上面的「字符串」框：大小写转换 / 行处理 / 统计（直接改写内容）。 */
+       编解码开关 / 点击左侧输入框读取左侧并输出到右侧高亮编辑器；行处理直接改写左侧内容；统计随左侧更新。 */
     const TEXT = window.ShipsTextTransforms;
     const textToolsSection = section(i18n.t('textTools.section'));
     textToolsSection.classList.add('text-tools-compact');
 
-    // 统计刷新函数（仅在加载到 text-transforms.js 时才有实现）。
-    let updateStats = () => {};
-
     function applyText(transform) {
-      const current = textField.input.value;
+      const current = textInput.value;
       const next = transform(current);
       if (next === current) return;
-      textField.input.value = next;
-      handle(fields.text);
+      textInput.value = next;
+      setInputInvalid(false);
+      renderQr(next);
+      renderDm(next);
       updateStats();
     }
 
-    /* 紧凑的一行：分组标题与按钮同排，不单独占一行。 */
-    function textButtonRow(labelKey, items) {
+    // 编解码分段开关：方向（编码 / 解码）+ 类型（Base64 / 十六进制 / URL / ASCII 十进制）。
+    let codecMode = 'encode';
+    let codecKind = 'base64';
+
+    function runCodec() {
+      const source = textInput.value;
+      const isEncode = codecMode === 'encode';
+      let output;
+      let mode;
+      try {
+        if (codecKind === 'base64') {
+          if (isEncode) {
+            output = bytesToBase64(encoder.encode(source));
+            mode = 'encode-base64';
+          } else {
+            const bytes = base64ToBytes(source);
+            if (bytes == null) return setInputInvalid(true);
+            output = decoder.decode(bytes);
+            mode = detectTextMode(output);
+          }
+        } else if (codecKind === 'hex') {
+          if (isEncode) {
+            output = bytesToHex(encoder.encode(source));
+            mode = 'encode-hex';
+          } else {
+            const bytes = hexToBytes(source);
+            if (bytes == null) return setInputInvalid(true);
+            output = decoder.decode(bytes);
+            mode = detectTextMode(output);
+          }
+        } else if (codecKind === 'url') {
+          if (isEncode) {
+            output = encodeUrl(source);
+            mode = 'encode-url';
+          } else {
+            output = decodeUrl(source);
+            mode = detectTextMode(output);
+          }
+        } else if (codecKind === 'ascii') {
+          if (isEncode) {
+            output = bytesToAscii(encoder.encode(source));
+            mode = 'encode-ascii';
+          } else {
+            const bytes = asciiToBytes(source);
+            if (bytes == null) return setInputInvalid(true);
+            output = decoder.decode(bytes);
+            mode = detectTextMode(output);
+          }
+        } else {
+          return;
+        }
+      } catch (err) {
+        return setInputInvalid(true);
+      }
+      setInputInvalid(false);
+      setOutput(output, mode);
+    }
+
+    /* 紧凑的一行：分组标题与分段开关同排，不单独占一行。 */
+    function textSegmentRow(labelKey, controls) {
       const row = el('div', { class: 'text-tools-row' });
       row.appendChild(el('span', { class: 'text-tools-row-label' }, i18n.t(labelKey)));
-      for (const item of items) {
-        const button = el('button', { class: 'btn shrink-0 px-1.5 py-0.5 text-[10px]', type: 'button' }, item.label);
-        button.addEventListener('click', item.onClick);
-        row.appendChild(button);
-      }
+      for (const control of controls) row.appendChild(control);
       return row;
     }
 
     if (TEXT) {
-      textToolsSection.appendChild(
-        textButtonRow('textTools.case', [
-          { label: i18n.t('textTools.caseUpper'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.upper) },
-          { label: i18n.t('textTools.caseLower'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.lower) },
-          { label: i18n.t('textTools.caseCamel'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.camel) },
-          { label: i18n.t('textTools.casePascal'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.pascal) },
-          { label: i18n.t('textTools.caseSnake'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.snake) },
-          { label: i18n.t('textTools.caseKebab'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.kebab) },
-          { label: i18n.t('textTools.caseConstant'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.constant) },
-          { label: i18n.t('textTools.caseTitle'), onClick: () => applyText(TEXT.CASE_TRANSFORMS.title) },
-        ])
+      let lineControl = null;
+      const clearLineSelection = () => {
+        if (lineControl) lineControl.set('');
+      };
+      const codecModeControl = segmented(
+        [
+          { value: 'encode', label: i18n.t('textTools.modeEncode') },
+          { value: 'decode', label: i18n.t('textTools.modeDecode') },
+        ],
+        codecMode,
+        (value) => {
+          codecMode = value;
+          clearLineSelection();
+          runCodec();
+        }
+      );
+      const codecKindControl = segmented(
+        [
+          { value: 'base64', label: i18n.t('textTools.codecBase64') },
+          { value: 'url', label: i18n.t('textTools.codecUrl') },
+          { value: 'hex', label: i18n.t('textTools.codecHex') },
+          { value: 'ascii', label: i18n.t('textTools.codecAscii') },
+        ],
+        codecKind,
+        (value) => {
+          codecKind = value;
+          clearLineSelection();
+          runCodec();
+        }
       );
       textToolsSection.appendChild(
-        textButtonRow('textTools.lines', [
-          { label: i18n.t('textTools.lineDedupe'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.dedupe) },
-          { label: i18n.t('textTools.lineSortAsc'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.sortAsc) },
-          { label: i18n.t('textTools.lineSortDesc'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.sortDesc) },
-          { label: i18n.t('textTools.lineReverse'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.reverse) },
-          { label: i18n.t('textTools.lineDropBlank'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.dropBlank) },
-          { label: i18n.t('textTools.lineTrim'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.trim) },
-          { label: i18n.t('textTools.lineTrimAll'), onClick: () => applyText(TEXT.LINE_TRANSFORMS.trimAll) },
-        ])
+        textSegmentRow('textTools.codec', [codecModeControl.root, codecKindControl.root])
       );
+
+      lineControl = segmented(
+        [
+          { value: 'dedupe', label: i18n.t('textTools.lineDedupe') },
+          { value: 'sortAsc', label: i18n.t('textTools.lineSortAsc') },
+          { value: 'sortDesc', label: i18n.t('textTools.lineSortDesc') },
+          { value: 'reverse', label: i18n.t('textTools.lineReverse') },
+          { value: 'dropBlank', label: i18n.t('textTools.lineDropBlank') },
+          { value: 'trim', label: i18n.t('textTools.lineTrim') },
+          { value: 'trimAll', label: i18n.t('textTools.lineTrimAll') },
+        ],
+        '',
+        (value) => applyText(TEXT.LINE_TRANSFORMS[value])
+      );
+      textToolsSection.appendChild(textSegmentRow('textTools.lines', [lineControl.root]));
 
       const statDefs = [
         { key: 'lines', labelKey: 'textTools.statLines' },
@@ -596,11 +692,10 @@
       textToolsSection.appendChild(statRow);
 
       updateStats = () => {
-        const result = TEXT.stats(textField.input.value);
+        const result = TEXT.stats(textInput.value);
         for (const key of Object.keys(statValues)) statValues[key].textContent = String(result[key]);
       };
       updateStats();
-      textField.input.addEventListener('input', updateStats);
     }
 
     // 底部：左=二维码，右=参数（纠错 / 尺寸 / 边距）+「复制 / 下载到本地」按钮。
@@ -674,9 +769,9 @@
       },
     });
 
-    const dmActions = el('div', { class: 'mt-1 flex items-center gap-2' });
+    const dmActions = el('div', { class: 'flex items-center gap-2' });
     dmActions.append(dmCopyBtn, dmDownloadBtn);
-    const dmParamsBox = el('div', { class: 'flex min-w-0 flex-1 flex-col gap-2' });
+    const dmParamsBox = el('div', { class: 'qr-params flex min-w-0 flex-1 flex-col' });
     dmParamsBox.append(
       paramRow(i18n.t('encode.dmFormat'), dmFormatControl.root),
       paramRow(i18n.t('encode.qrSize'), dmSizeControl.el),
@@ -759,9 +854,7 @@
     const dmSection = section(i18n.t('encode.dataMatrix'));
     dmSection.append(dmWrap, dmNote);
 
-    container.append(body, qrSection, dmSection);
-    // 文本处理按钮紧跟在第一个输入框（「字符串」）下方，效果直接作用于该框。
-    body.insertBefore(textToolsSection, base64Field.wrapper);
+    container.append(body, textToolsSection, qrSection, dmSection);
     renderQr('');
     renderDm('');
 
@@ -771,5 +864,5 @@
     };
   }
 
-  window.ShipsToolRegistry.register({ id: 'encode', icon: 'swap', mount });
+  window.ShipsToolRegistry.register({ id: 'encode', icon: 'swap', mount, defaultCompactHeader: true });
 })();

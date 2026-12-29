@@ -46,6 +46,12 @@
     dom.content.innerHTML = '';
     dom.headerHost.innerHTML = '';
     dom.headerHost.classList.remove('is-compact');
+    headerCompact = false;
+    headerLockUntil = 0;
+    if (headerScrollFrame) {
+      cancelAnimationFrame(headerScrollFrame);
+      headerScrollFrame = 0;
+    }
     const tool = registry.get(id);
     dom.content.classList.toggle('tool-fill', Boolean(tool && tool.fill === true));
     if (!tool) {
@@ -73,7 +79,8 @@
     }
 
     dom.content.scrollTop = 0;
-    updateHeaderCompact();
+    // 工具注册项可设 defaultCompactHeader: true，进入时标题默认收起（仍可用鼠标滚轮展开 / 再收起）。
+    updateHeaderCompact(Boolean(tool && tool.defaultCompactHeader === true));
   }
 
   /* 工具标题固定在内容区上方；内容滚动后标题缩小、说明并到同一行。 */
