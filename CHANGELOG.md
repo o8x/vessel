@@ -2,6 +2,28 @@
 
 > 记录面向用户的功能变化，技术细节不在此展开。
 
+## v6.18.0 - 2026-12-29
+
+### 新增
+
+- Redesign text tools with combined codecs and highlighted result editor
+- Merge preview actions into editor progress bar
+- Decouple hex font size and adjust file manager typography
+- Preview large files before full editor load
+- Persist editor settings and improve word wrap
+- Show loading progress while switching to hex view
+- Highlight symlink directories and soften selected row background
+- Apply temporary mini mode on terminal titlebar double-click
+
+### 修复
+
+- Disable terminal context menu in mini zoom and lower min size to 260x150
+- Route Cmd +/- to editor font size and lock page zoom
+- Match hex view icon stroke width to other icons
+- Refit terminal after double-click mini zoom
+- Enforce ssh recent host limit and lower max to 3
+- Enlarge file list text and icons and strengthen dark hover
+
 ## v6.17.0 - 2026-12-25
 
 ### 新增
