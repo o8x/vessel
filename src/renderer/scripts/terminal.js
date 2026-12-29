@@ -3021,6 +3021,8 @@
 
   panesWrap.addEventListener('contextmenu', (event) => {
     event.preventDefault();
+    // 双击标题栏缩到最小尺寸期间禁用终端右键菜单。
+    if (miniZoomActive) return;
     // 右键落在哪块终端上就把焦点切到哪块（右键菜单的操作都作用于当前终端）。
     const paneEl = event.target.closest && event.target.closest('.term-pane');
     const rec = paneRecords.find((item) => item.host === paneEl);
@@ -3130,6 +3132,7 @@
     if (miniZoomActive) return;
     miniZoomActive = true;
     zoomSnapPending = true;
+    closeMenu();
     miniZoomPrevFilesOpen = Boolean(filesApi && typeof filesApi.isOpen === 'function' && filesApi.isOpen());
     if (filesApi && typeof filesApi.hide === 'function') filesApi.hide();
     // 先切字号并 fit 网格；窗口动画停稳后再由 onWindowResize 做一次整行 / 整列适配。

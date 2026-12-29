@@ -270,8 +270,8 @@ const TERMINAL_WINDOW = Object.assign(
   {
     width: 1024,
     height: 768,
-    minWidth: 350,
-    minHeight: 200,
+    minWidth: 260,
+    minHeight: 150,
     alwaysOnTop: false,
     scrollback: 10000,
     // 终端窗口背景透明度：0 = 不透明，100 = 完全透明。
