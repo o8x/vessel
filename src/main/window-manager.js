@@ -342,6 +342,37 @@ function saveTerminalWindowSize(win) {
   settings.set({ terminalWindowWidth: width, terminalWindowHeight: height });
 }
 
+/* 自定义「双击标题栏缩到最小尺寸」临时态下用户拖动过窗口时，把拖到的位置同步到
+   快照（__customZoomPrev）里：之后恢复 / 下次打开都沿用这个位置，尺寸仍是原来的
+   常规尺寸（最小尺寸只是临时显示，不落盘）。没拖动过则保持原快照，确保双击还原精确。 */
+function syncCustomZoomPosition(win) {
+  if (!win || !win.__customZoom || !win.__customZoomPrev || !win.__customZoomUserDragged) return;
+  const bounds = win.getBounds();
+  const prev = win.__customZoomPrev;
+  if (bounds.x === prev.x && bounds.y === prev.y) return;
+  win.__customZoomPrev = Object.assign({}, prev, { x: bounds.x, y: bounds.y });
+}
+
+/* 临时态只落盘位置（连同原来的常规尺寸与当前屏幕），不把最小尺寸写进几何记忆。
+   程序切换产生的 move / resize 事件不会标记 __customZoomUserDragged，因此不会把
+   「以右上角为锚缩小」后的 x 误当成新的常规位置。 */
+function saveCustomZoomPosition(win) {
+  if (!win.__customZoomPrev) return;
+  const next = {
+    display: displaySignature(screen.getDisplayMatching(win.getBounds())),
+    bounds: {
+      x: win.__customZoomPrev.x,
+      y: win.__customZoomPrev.y,
+      width: win.__customZoomPrev.width,
+      height: win.__customZoomPrev.height,
+    },
+  };
+  if (!next.display) return;
+  if (JSON.stringify(next) === JSON.stringify(terminalState)) return;
+  terminalState = next;
+  writeJson(TERMINAL_WINDOW_FILE, terminalState);
+}
+
 /* 把窗口此刻的真实几何（位置 + 尺寸 + 所在屏幕）落盘；顺带把尺寸写回设置（既有行为）。
    落盘时读窗口当前值，而不是早先捕获的快照 —— 否则「刚拖动完又改了窗口大小」会被
    旧快照覆盖。 */
@@ -351,8 +382,13 @@ function saveTerminalGeometry(win) {
   if (win.__ballActive) return;
   // 全屏切换动画期间的临时几何也不入记忆。
   if (win.__fullScreenSwitching) return;
-  // 自定义「双击标题栏缩到最小尺寸」期间的尺寸也不入记忆：恢复后仍是用户原来的尺寸。
-  if (win.__customZoom) return;
+  // 双击标题栏缩到最小尺寸期间：最小尺寸与 12px 字号都不落盘（恢复后仍是用户原来的
+  // 尺寸），但用户拖动过的位置要记住，否则恢复 / 重开后位置会丢。
+  if (win.__customZoom) {
+    syncCustomZoomPosition(win);
+    saveCustomZoomPosition(win);
+    return;
+  }
   // 设置写回自带 suppress 保护（避免程序化 setSize 触发回写循环），
   // 几何记忆不受影响：位置 / 尺寸总是记窗口此刻的真实值（多窗口共用一份记忆，最后动的那扇为准）。
   saveTerminalWindowSize(win);
@@ -369,7 +405,8 @@ function saveTerminalGeometry(win) {
 
 /* 双击标题栏：在「窗口最小尺寸（minWidth × minHeight）」与「当前的大小 / 位置」之间切换。
    首次双击保存当前几何（可能是用户手动改过的尺寸）再缩到最小尺寸；
-   再次双击恢复保存的几何。缩到最小尺寸期间不写入几何记忆 / 设置，恢复后才保存。 */
+   再次双击恢复保存的几何。缩到最小尺寸期间不写入最小尺寸到几何记忆 / 设置（只记用户拖动后的位置），
+   恢复后才保存完整几何。 */
 function toggleTerminalZoom(win) {
   if (!isTerminalWindow(win) || win.isDestroyed() || win.isFullScreen()) return { ok: false };
   if (isBallMode(win)) return { ok: false };
@@ -386,9 +423,12 @@ function toggleTerminalZoom(win) {
     display = screen.getPrimaryDisplay();
   }
   if (win.__customZoom) {
+    // 最小化态下拖动过窗口：先把拖到的位置同步进快照，恢复时就在拖到的位置展开。
+    syncCustomZoomPosition(win);
     const prev = win.__customZoomPrev;
     win.__customZoom = false;
     win.__customZoomPrev = null;
+    win.__customZoomUserDragged = false;
     if (prev) {
       markZoomAnimating(win);
       win.setBounds(clampBounds(prev, display, terminalWindowSize(), min), true);
@@ -407,6 +447,7 @@ function toggleTerminalZoom(win) {
   }
   win.__customZoomPrev = Object.assign({}, prev);
   win.__customZoom = true;
+  win.__customZoomUserDragged = false;
   const x = Math.max(area.x, Math.min(prev.x + prev.width - width, area.x + area.width - width));
   const y = Math.max(area.y, Math.min(prev.y, area.y + area.height - height));
   markZoomAnimating(win);
@@ -444,6 +485,8 @@ function markZoomAnimating(win) {
    渲染层 pointerdown 时开始，主进程按屏幕光标位移实时 setPosition；pointerup 时结束。 */
 function startTerminalDrag(win) {
   if (!isTerminalWindow(win) || win.isDestroyed() || win.isFullScreen()) return { ok: false };
+  // 最小化临时态下用户开始拖动：之后的位置变化要更新快照与几何记忆。
+  if (win.__customZoom) win.__customZoomUserDragged = true;
   stopTerminalDrag(win);
   // 安全兜底：窗口失焦 / 被隐藏时立刻停止，避免渲染层漏发 drag-stop 后窗口一直跟随光标。
   const stopOnBlur = () => stopTerminalDrag(win);
@@ -479,6 +522,11 @@ function stopTerminalDrag(win) {
   if (!win || !win.__dragTimer) return { ok: true };
   clearInterval(win.__dragTimer);
   win.__dragTimer = null;
+  // 松手立刻刷新一次位置记忆（最小化临时态下只记位置、不记最小尺寸）。
+  if (isTerminalWindow(win)) {
+    syncCustomZoomPosition(win);
+    saveTerminalGeometry(win);
+  }
   return { ok: true };
 }
 
@@ -844,6 +892,8 @@ function exitBallMode(win, focus) {
     win.__ballBounds = null;
     win.__ballOrig = null;
     win.__exitingBall = false;
+    // 最小化临时态下拖动过球 → 展开后的最小窗口位置也算作用户拖动过。
+    if (win.__ballMoved && win.__customZoom) win.__customZoomUserDragged = true;
     if (typeof win.setResizable === 'function') win.setResizable(true);
     win.setMinimumSize(TERMINAL_WINDOW.minWidth, TERMINAL_WINDOW.minHeight);
     win.setAlwaysOnTop(false);
@@ -1510,6 +1560,7 @@ function openTerminalWindow(options) {
     if (win.__customZoom && !win.__zoomAnimating) {
       win.__customZoom = false;
       win.__customZoomPrev = null;
+      win.__customZoomUserDragged = false;
       // 通知渲染层退出临时显示效果（恢复字号、恢复内嵌文件管理）。
       if (!win.isDestroyed()) win.webContents.send(IPC.TERMINAL_ZOOM_STATE, { zoomed: false });
     }
