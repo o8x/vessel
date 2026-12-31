@@ -5,7 +5,7 @@
    crypto.getRandomValues，并用「拒绝采样」保证每个字符均匀分布（不使用 Math.random）。 */
 
 (function registerIdsTool() {
-  const { el, section, inputField, resultRow, createSelect, segmented, copyText, Icons } = window.ShipsUI;
+  const { el, section, inputField, resultRow, createSelect, segmented } = window.ShipsUI;
   const i18n = window.ShipsI18n;
 
   i18n.extend({
@@ -43,10 +43,6 @@
         excludeAmbiguousHint: '去掉 I l 1 O 0',
         result: '生成结果',
         item: '第 {n} 个',
-        copyAll: '复制全部',
-        copied: '已复制',
-        copyFailed: '复制失败',
-        regenerate: '重新生成',
         empty: '暂无结果',
         strength: '强度',
         strengthWeak: '弱',
@@ -88,10 +84,6 @@
         excludeAmbiguousHint: 'Drops I l 1 O 0',
         result: 'Results',
         item: 'No. {n}',
-        copyAll: 'Copy all',
-        copied: 'Copied',
-        copyFailed: 'Copy failed',
-        regenerate: 'Regenerate',
         empty: 'Nothing generated yet',
         strength: 'Strength',
         strengthWeak: 'Weak',
@@ -507,24 +499,8 @@
 
     /* ---- 结果区 ---- */
     const resultList = el('div', { class: 'flex flex-col gap-1.5' });
-
-    const copyAllBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
-    copyAllBtn.append(
-      el('span', { class: 'inline-flex' }, Icons.copy(13)),
-      el('span', {}, i18n.t('ids.copyAll'))
-    );
-
-    const regenBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
-    regenBtn.append(
-      el('span', { class: 'inline-flex' }, Icons.refresh(13)),
-      el('span', {}, i18n.t('ids.regenerate'))
-    );
-    regenBtn.addEventListener('click', () => generate());
-
     const resultSection = section(i18n.t('ids.result'));
-    const resultHead = el('div', { class: 'mb-1.5 flex items-center justify-end gap-1.5' });
-    resultHead.append(copyAllBtn, regenBtn);
-    resultSection.append(resultHead, resultList);
+    resultSection.appendChild(resultList);
 
     /* ---- 强度标记（仅密码类型） ---- */
     function strengthText(level) {
@@ -606,30 +582,19 @@
       }
     }
 
-    copyAllBtn.addEventListener('click', async () => {
-      const text = state.values.join('\n');
-      if (!text) return;
-      const label = copyAllBtn.lastChild;
-      const ok = await copyText(text);
-      label.textContent = ok ? i18n.t('ids.copied') : i18n.t('ids.copyFailed');
-      setTimeout(() => {
-        label.textContent = i18n.t('ids.copyAll');
-      }, 1200);
-    });
-
-    /* ---- 2FA 验证码（原独立工具并入本工具，直接展示在生成器之前） ---- */
+    /* ---- 2FA 验证码（原独立工具并入本工具，独立占据左列） ---- */
     const twofaSection = section();
     let disposeTwofa = null;
     if (window.ShipsTwofaTool && typeof window.ShipsTwofaTool.mount === 'function') {
       disposeTwofa = window.ShipsTwofaTool.mount(twofaSection);
     }
 
-    // 800×550 主界面：左列 2FA + 生成选项，右列生成结果。
+    // 800×550 主界面：左列 2FA；右列生成类型 / 生成选项 / 生成结果。
     container.classList.add('tool-cols');
     const leftCol = el('div', { class: 'tool-col' });
     const rightCol = el('div', { class: 'tool-col' });
-    leftCol.append(twofaSection, typeSection, optionSection);
-    rightCol.appendChild(resultSection);
+    leftCol.appendChild(twofaSection);
+    rightCol.append(typeSection, optionSection, resultSection);
     container.append(leftCol, rightCol);
 
     syncOptions();
