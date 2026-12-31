@@ -820,6 +820,12 @@
       return card;
     }
 
+    function cssColor(rgb) {
+      return `rgba(${Math.round(clamp(rgb.r, 0, 255))}, ${Math.round(clamp(rgb.g, 0, 255))}, ${Math.round(
+        clamp(rgb.b, 0, 255)
+      )}, ${clamp01(rgb.a)})`;
+    }
+
     function renderContrast() {
       const fg = parseColor(fgInput.value);
       const bg = parseColor(bgInput.value);
@@ -830,10 +836,19 @@
       badgeBox.innerHTML = '';
       if (!fg || !bg) {
         ratioValue.textContent = '—';
+        ratioBox.style.backgroundColor = '';
+        ratioLabel.style.color = '';
+        ratioValue.style.color = '';
         recommendText.textContent = '—';
         recommendSwatch.style.backgroundColor = 'transparent';
         return;
       }
+      /* 对比度卡片直接按设定的背景色 / 前景色渲染（文字用前景色）。 */
+      const bgCss = cssColor(bg);
+      const fgCss = cssColor(fg);
+      ratioBox.style.backgroundColor = bgCss;
+      ratioLabel.style.color = fgCss;
+      ratioValue.style.color = fgCss;
       const result = computeContrast(fg, bg);
       ratioValue.textContent = `${roundTo(result.ratio, 2)}:1`;
       badgeBox.append(
