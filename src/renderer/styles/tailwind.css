@@ -540,6 +540,15 @@
 .encode-media-download:disabled {
   display: none;
 }
+/* 没有任何输入时：不显示生成参数选项，预览区占满整个结果面板。 */
+.encode-media-pane.is-empty .encode-media-options {
+  display: none;
+}
+.encode-media-pane.is-empty .encode-media-preview {
+  flex: 1 1 auto;
+  width: auto;
+  aspect-ratio: auto;
+}
 .qr-note {
   flex: 0 0 auto;
   margin: 0;

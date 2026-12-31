@@ -459,6 +459,7 @@
 
     function renderQr(text) {
       qrText = text;
+      qrPane.classList.toggle('is-empty', !text);
       qrBox.innerHTML = '';
       currentQrSvg = null;
       qrNote.textContent = '';
@@ -771,6 +772,7 @@
 
     function renderDm(text) {
       dmText = text;
+      dmPane.classList.toggle('is-empty', !text);
       dmBox.innerHTML = '';
       currentDmSvg = null;
       dmNote.textContent = '';
