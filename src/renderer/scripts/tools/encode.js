@@ -271,15 +271,17 @@
   function dmVersionOptions(format) {
     const list = format === 'rectangle' ? DM_RECT_VERSIONS : DM_SQUARE_VERSIONS;
     return [
-      { header: true, label: i18n.t('encode.qrVersion') },
       { value: '', label: i18n.t('encode.qrVersionAuto') },
       ...list.map((value) => ({ value, label: value.replace('x', '×') })),
     ];
   }
 
-  /* 生成码参数下拉：不再单独显示 Label，把 Label 作为菜单第一个不可点分组项。 */
-  function withSelectLabel(label, options) {
-    return [{ header: true, label }, ...options];
+  /* 生成码参数项：小字 Label 在控件上方，控件占满右侧选项列宽。 */
+  function mediaOption(label, control) {
+    const wrap = el('div', { class: 'encode-media-option' });
+    wrap.appendChild(el('span', { class: 'encode-media-option-label' }, label));
+    wrap.appendChild(control);
+    return wrap;
   }
 
   function svgToPngDataUrl(svg, size) {
@@ -408,10 +410,7 @@
     let qrText = '';
 
     const ecControl = createSelect({
-      options: withSelectLabel(
-        i18n.t('encode.qrEc'),
-        ['L', 'M', 'Q', 'H'].map((value) => ({ value, label: value }))
-      ),
+      options: ['L', 'M', 'Q', 'H'].map((value) => ({ value, label: value })),
       value: params.ec,
       onChange: (value) => {
         params.ec = value;
@@ -420,20 +419,17 @@
     });
     // 「尺寸」= 导出 PNG 的边长；预览自适应可用区域，故无需重绘。
     const sizeControl = createSelect({
-      options: withSelectLabel(
-        i18n.t('encode.qrSize'),
-        [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` }))
-      ),
+      options: [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` })),
       value: params.size,
       onChange: (value) => {
         params.size = Number(value);
       },
     });
     const versionControl = createSelect({
-      options: withSelectLabel(i18n.t('encode.qrVersion'), [
+      options: [
         { value: 0, label: i18n.t('encode.qrVersionAuto') },
         ...Array.from({ length: 40 }, (_v, i) => ({ value: i + 1, label: String(i + 1) })),
-      ]),
+      ],
       value: params.version,
       onChange: (value) => {
         params.version = Number(value);
@@ -441,10 +437,7 @@
       },
     });
     const marginControl = createSelect({
-      options: withSelectLabel(
-        i18n.t('encode.qrMargin'),
-        [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) }))
-      ),
+      options: [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) })),
       value: params.margin,
       onChange: (value) => {
         params.margin = Number(value);
@@ -453,7 +446,12 @@
     });
 
     const qrParams = el('div', { class: 'encode-media-options' });
-    qrParams.append(ecControl.el, sizeControl.el, versionControl.el, marginControl.el);
+    qrParams.append(
+      mediaOption(i18n.t('encode.qrEc'), ecControl.el),
+      mediaOption(i18n.t('encode.qrSize'), sizeControl.el),
+      mediaOption(i18n.t('encode.qrVersion'), versionControl.el),
+      mediaOption(i18n.t('encode.qrMargin'), marginControl.el)
+    );
     const qrPreview = el('div', { class: 'encode-media-preview' });
     qrPreview.append(qrBox, qrNote, qrDownloadBtn);
     qrPane = el('div', { class: 'encode-media-pane hidden' });
@@ -718,10 +716,10 @@
     let dmText = '';
 
     const dmFormatControl = createSelect({
-      options: withSelectLabel(i18n.t('encode.dmFormat'), [
+      options: [
         { value: 'square', label: i18n.t('encode.dmSquare') },
         { value: 'rectangle', label: i18n.t('encode.dmRectangle') },
-      ]),
+      ],
       value: dmParams.format,
       onChange: (value) => {
         dmParams.format = value;
@@ -733,10 +731,7 @@
     });
 
     const dmSizeControl = createSelect({
-      options: withSelectLabel(
-        i18n.t('encode.qrSize'),
-        [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` }))
-      ),
+      options: [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` })),
       value: dmParams.size,
       onChange: (value) => {
         dmParams.size = Number(value);
@@ -753,10 +748,7 @@
     });
 
     const dmMarginControl = createSelect({
-      options: withSelectLabel(
-        i18n.t('encode.qrMargin'),
-        [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) }))
-      ),
+      options: [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) })),
       value: dmParams.margin,
       onChange: (value) => {
         dmParams.margin = Number(value);
@@ -766,10 +758,10 @@
 
     const dmParamsBox = el('div', { class: 'encode-media-options' });
     dmParamsBox.append(
-      dmFormatControl.el,
-      dmSizeControl.el,
-      dmVersionControl.el,
-      dmMarginControl.el
+      mediaOption(i18n.t('encode.dmFormat'), dmFormatControl.el),
+      mediaOption(i18n.t('encode.qrSize'), dmSizeControl.el),
+      mediaOption(i18n.t('encode.qrVersion'), dmVersionControl.el),
+      mediaOption(i18n.t('encode.qrMargin'), dmMarginControl.el)
     );
     const dmPreview = el('div', { class: 'encode-media-preview' });
     dmPreview.append(dmBox, dmNote, dmDownloadBtn);
