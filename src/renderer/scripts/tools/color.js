@@ -27,7 +27,6 @@
         contrast: '对比度检查',
         foreground: '前景色',
         background: '背景色',
-        contrastHint: '前景色带透明度时按标准 alpha 合成到背景色后再计算对比度。',
         ratio: '对比度',
         wcagAaNormal: 'AA 正文 (≥4.5:1)',
         wcagAaaNormal: 'AAA 正文 (≥7:1)',
@@ -63,7 +62,6 @@
         contrast: 'Contrast check',
         foreground: 'Foreground',
         background: 'Background',
-        contrastHint: 'A translucent foreground is alpha-composited over the background before measuring.',
         ratio: 'Contrast ratio',
         wcagAaNormal: 'AA body (≥4.5:1)',
         wcagAaaNormal: 'AAA body (≥7:1)',
@@ -711,12 +709,7 @@
     contrastGrid.append(ratioBox, badgeBox);
 
     const contrastSection = section(i18n.t('color.contrast'));
-    contrastSection.append(
-      el('div', { class: 'text-[11px] text-fg-muted' }, i18n.t('color.contrastHint')),
-      colorInputs,
-      contrastGrid,
-      recommendRow
-    );
+    contrastSection.append(colorInputs, contrastGrid, recommendRow);
 
     /* ---------- 状态更新 ---------- */
 
