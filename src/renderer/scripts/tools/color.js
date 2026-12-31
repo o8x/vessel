@@ -17,8 +17,8 @@
         placeholder: '#3498db / rgb(52, 152, 219) / hsl(204, 70%, 53%)',
         hint: '支持 HEX、RGB(A)、HSL(A)、HSV(A) 输入，格式非法时下方会提示。',
         invalid: '无法识别的颜色格式',
-        random: '随机颜色',
         copyHex: '复制 HEX',
+        copyRgb: '复制 RGB',
         copied: '已复制',
         copyFailed: '复制失败',
         preview: '预览',
@@ -57,8 +57,8 @@
         placeholder: '#3498db / rgb(52, 152, 219) / hsl(204, 70%, 53%)',
         hint: 'Accepts HEX, RGB(A), HSL(A) and HSV(A); invalid values are flagged below.',
         invalid: 'Unrecognized color format',
-        random: 'Random color',
         copyHex: 'Copy HEX',
+        copyRgb: 'Copy RGB',
         copied: 'Copied',
         copyFailed: 'Copy failed',
         preview: 'Preview',
@@ -555,25 +555,6 @@
 
   /* ------------------------------ 颜色核心算法结束 ------------------------------ */
 
-  /* 随机颜色（优先使用系统密码学随机源） */
-  function randomColorHex() {
-    const bytes = new Uint8Array(3);
-    try {
-      if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
-        window.crypto.getRandomValues(bytes);
-      } else {
-        bytes[0] = Math.floor(Math.random() * 256);
-        bytes[1] = Math.floor(Math.random() * 256);
-        bytes[2] = Math.floor(Math.random() * 256);
-      }
-    } catch (err) {
-      bytes[0] = Math.floor(Math.random() * 256);
-      bytes[1] = Math.floor(Math.random() * 256);
-      bytes[2] = Math.floor(Math.random() * 256);
-    }
-    return formatHex({ r: bytes[0], g: bytes[1], b: bytes[2], a: 1 });
-  }
-
   /* 棋盘格背景（用内联样式实现，便于看清透明度） */
   const CHECKERBOARD_STYLE =
     'background-image: linear-gradient(45deg, #d9d9de 25%, transparent 25%),' +
@@ -599,13 +580,18 @@
     const colorField = inputField('', colorInput);
     colorField.appendChild(colorHint);
 
-    /* 顶部大按钮：与输入框等高（34px）。 */
-    const bigBtnClass = 'btn h-[34px] shrink-0 px-3 py-0 text-[12px]';
-    const randomBtn = el('button', { class: bigBtnClass, type: 'button' });
-    randomBtn.append(el('span', { class: 'inline-flex' }, Icons.refresh(13)), el('span', {}, i18n.t('color.random')));
-
+    /* 顶部大按钮：与输入框等高（34px），固定宽度不随提示文案变窄。 */
+    const bigBtnClass = 'btn h-[34px] w-[96px] shrink-0 justify-center px-0 py-0 text-[12px]';
     const copyHexBtn = el('button', { class: bigBtnClass, type: 'button' });
-    copyHexBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(13)), el('span', {}, i18n.t('color.copyHex')));
+    copyHexBtn.append(
+      el('span', { class: 'inline-flex' }, Icons.copy(13)),
+      el('span', { class: 'min-w-0 truncate' }, i18n.t('color.copyHex'))
+    );
+    const copyRgbBtn = el('button', { class: bigBtnClass, type: 'button' });
+    copyRgbBtn.append(
+      el('span', { class: 'inline-flex' }, Icons.copy(13)),
+      el('span', { class: 'min-w-0 truncate' }, i18n.t('color.copyRgb'))
+    );
 
     /* ---------- 预览色块 + 输入框 + 两个按钮（同一行占满整行） ---------- */
 
@@ -626,7 +612,7 @@
     colorField.classList.add('min-w-0', 'flex-1');
 
     const previewRow = el('div', { class: 'flex w-full items-start gap-2' });
-    previewRow.append(swatch, colorField, randomBtn, copyHexBtn);
+    previewRow.append(swatch, colorField, copyHexBtn, copyRgbBtn);
 
     const inputSection = section();
     inputSection.classList.add('span-all');
@@ -867,27 +853,30 @@
     fgInput.addEventListener('input', renderContrast);
     bgInput.addEventListener('input', renderContrast);
 
-    randomBtn.addEventListener('click', () => {
-      colorInput.value = randomColorHex();
-      updateColor();
-    });
-
-    copyHexBtn.addEventListener('click', async () => {
-      const rgb = parseColor(colorInput.value);
-      const label = copyHexBtn.lastChild;
-      if (!rgb) {
-        label.textContent = i18n.t('color.invalid');
-        setTimeout(() => {
-          label.textContent = i18n.t('color.copyHex');
+    function bindCopyButton(button, baseLabel, formatter) {
+      const label = button.lastChild;
+      let timer = null;
+      button.addEventListener('click', async () => {
+        const rgb = parseColor(colorInput.value);
+        clearTimeout(timer);
+        if (!rgb) {
+          label.textContent = i18n.t('color.invalid');
+          timer = setTimeout(() => {
+            label.textContent = baseLabel;
+          }, 1200);
+          return;
+        }
+        const ok = await copyText(formatter(rgb));
+        label.textContent = ok ? i18n.t('color.copied') : i18n.t('color.copyFailed');
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          label.textContent = baseLabel;
         }, 1200);
-        return;
-      }
-      const ok = await copyText(formatHex(rgb));
-      label.textContent = ok ? i18n.t('color.copied') : i18n.t('color.copyFailed');
-      setTimeout(() => {
-        label.textContent = i18n.t('color.copyHex');
-      }, 1200);
-    });
+      });
+    }
+
+    bindCopyButton(copyHexBtn, i18n.t('color.copyHex'), formatHex);
+    bindCopyButton(copyRgbBtn, i18n.t('color.copyRgb'), formatRgb);
 
     swapBtn.addEventListener('click', () => {
       const fgValue = fgInput.value;
