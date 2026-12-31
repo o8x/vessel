@@ -28,6 +28,7 @@
         contrast: '对比度检查',
         foreground: '前景色',
         background: '背景色',
+        swapColors: '交换前景色 / 背景色',
         ratio: '对比度',
         wcagAaNormal: 'AA 正文 (≥4.5:1)',
         wcagAaaNormal: 'AAA 正文 (≥7:1)',
@@ -64,6 +65,7 @@
         contrast: 'Contrast check',
         foreground: 'Foreground',
         background: 'Background',
+        swapColors: 'Swap foreground / background',
         ratio: 'Contrast ratio',
         wcagAaNormal: 'AA body (≥4.5:1)',
         wcagAaaNormal: 'AAA body (≥7:1)',
@@ -704,17 +706,19 @@
     fgField.appendChild(fgHint);
     bgField.appendChild(bgHint);
 
-    const swapBtn = el('button', { class: 'icon-btn h-7 w-7 shrink-0', type: 'button' });
-    swapBtn.innerHTML = Icons.swap(14);
-    swapBtn.setAttribute('data-tip', i18n.t('color.foreground'));
+    const swapBtn = el('button', { class: 'icon-btn h-[34px] w-[34px] shrink-0', type: 'button' });
+    swapBtn.innerHTML = Icons.swapHorizontal(16);
+    swapBtn.setAttribute('data-tip', i18n.t('color.swapColors'));
 
-    const colorInputs = el('div', { class: 'flex items-end gap-2' });
+    const colorInputs = el('div', { class: 'flex items-start gap-2' });
     const fgWrap = el('div', { class: 'min-w-0 flex-1' });
     const bgWrap = el('div', { class: 'min-w-0 flex-1' });
     fgWrap.appendChild(fgField);
     bgWrap.appendChild(bgField);
-    /* 切换按钮放在前景 / 背景两输入框右侧，而不是中间。 */
-    colorInputs.append(fgWrap, bgWrap, swapBtn);
+    /* 交换按钮放在前景 / 背景两个颜色输入框正中间，与输入框上下居中对齐。 */
+    const swapWrap = el('div', { class: 'flex shrink-0 flex-col' });
+    swapWrap.append(el('div', { class: 'tool-label', 'aria-hidden': 'true' }, '\u00a0'), swapBtn);
+    colorInputs.append(fgWrap, swapWrap, bgWrap);
 
     const ratioValue = el('div', { class: 'result-value text-[18px]' }, '—');
     const ratioLabel = el('div', { class: 'text-[11px] text-fg-muted' }, i18n.t('color.ratio'));
