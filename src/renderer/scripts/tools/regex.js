@@ -530,7 +530,7 @@
     /* ---------- 标志开关（位于原标志输入框位置） ---------- */
 
     const flagButtons = {};
-    const flagRow = el('div', { class: 'flex flex-wrap gap-1.5' });
+    const flagRow = el('div', { class: 'flex min-h-[34px] flex-wrap items-center gap-1.5' });
     for (const key of FLAG_KEYS) {
       const button = el('button', {
         class: 'btn shrink-0 px-2 py-1 text-[11px]',
@@ -542,7 +542,9 @@
       flagRow.appendChild(button);
     }
 
-    const patternRow = el('div', { class: 'flex flex-wrap items-end gap-2' });
+    /* 顶部对齐：表达式与标志的 Label 同一水平线，输入框与标志按钮同一水平线
+       （不能用 items-end，否则表达式错误提示会把标志整体顶上去）。 */
+    const patternRow = el('div', { class: 'flex flex-wrap items-start gap-2' });
     const patternField = inputField(i18n.t('regex.sectionPattern'), patternInput);
     const flagsField = inputField(i18n.t('regex.sectionFlags'), flagRow);
     patternField.classList.add('min-w-[220px]', 'flex-1');
