@@ -2773,24 +2773,10 @@ body.file-window .fm-tree-row {
   overflow: hidden;
 }
 
-/* 工具标题区：固定在内容区上方，不随内容滚动；滚动后切换为紧凑的单行标题。 */
-#tool-head-host {
-  transition: padding-top 0.18s ease;
-}
-#tool-head-host.header-no-anim,
-#tool-head-host.header-no-anim * {
-  transition: none !important;
-}
-#tool-head-host.is-compact {
-  padding-top: 8px;
-}
-#tool-head-host.is-compact {
-  padding-top: 10px;
-}
+/* 工具标题区：固定在内容区上方，不随内容滚动。 */
 .tool-head {
   position: relative;
   margin-bottom: var(--space-card-gap);
-  transition: margin-bottom 0.18s ease;
 }
 .tool-head.has-actions {
   padding-right: 58px;
@@ -2802,29 +2788,6 @@ body.file-window .fm-tree-row {
   display: flex;
   align-items: center;
   gap: 2px;
-}
-#tool-head-host.is-compact .tool-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-#tool-head-host.is-compact .tool-head-title {
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-#tool-head-host.is-compact .tool-head-desc {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-top: 0;
-  overflow: hidden;
-  font-size: 10px;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Fixed-header tools (SSH directory browser): the content area becomes a column,

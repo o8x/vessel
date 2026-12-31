@@ -341,7 +341,7 @@
         spellcheck: false,
         readOnly: true,
       });
-      // 点击 / 聚焦结果编辑器时不滚动外层 #content，避免工具标题被带着收起。
+      // 点击 / 聚焦结果编辑器时不滚动外层 #content。
       const cmInput = resultEditor.display && resultEditor.display.input;
       if (cmInput && typeof cmInput.getField === 'function') {
         cmInput.focus = function focusResultEditor() {
