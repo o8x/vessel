@@ -517,7 +517,7 @@
   function formatResultRow(labelText) {
     const colon = i18n.getLocale() === 'en' ? ': ' : '：';
     const root = el('div', {
-      class: 'flex h-[42px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
+      class: 'flex h-[45px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
     });
     const left = el('div', { class: 'flex min-w-0 flex-1 items-center gap-1.5' });
     left.append(
@@ -707,12 +707,14 @@
 
     const ratioValue = el('div', { class: 'result-value text-[18px]' }, '—');
     const ratioLabel = el('div', { class: 'text-[11px] text-fg-muted' }, i18n.t('color.ratio'));
-    const ratioBox = el('div', { class: 'rounded-card border border-border bg-surface px-2.5 py-2' });
+    const ratioBox = el('div', {
+      class: 'color-ratio-box flex flex-1 flex-col justify-center rounded-card border border-border bg-surface px-2.5 py-2',
+    });
     ratioBox.append(ratioLabel, ratioValue);
 
     const badgeBox = el('div', { class: 'flex flex-col gap-1.5' });
 
-    const contrastGrid = el('div', { class: 'flex flex-col gap-2' });
+    const contrastGrid = el('div', { class: 'color-contrast-grid flex min-h-0 flex-1 flex-col gap-2' });
     contrastGrid.append(ratioBox, badgeBox);
 
     const contrastSection = section(i18n.t('color.contrast'));
@@ -792,7 +794,7 @@
 
     function makeBadge(labelText, passed) {
       const card = el('div', {
-        class: 'flex h-[42px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
+        class: 'flex h-[40px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
       });
       const status = el('span', { class: 'shrink-0 text-[11px] font-medium' },
         passed ? i18n.t('color.pass') : i18n.t('color.fail'));

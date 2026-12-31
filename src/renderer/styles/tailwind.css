@@ -2566,9 +2566,18 @@ body.file-window .fm-tree-row {
 .tool-col.span-all {
   grid-column: 1 / -1;
 }
-/* 颜色工具：顶部输入行跨整行；下方左列格式换算与右列对比度各占 50%。 */
+/* 颜色工具：顶部输入行跨整行；下方左列格式换算与右列对比度各占 50%，
+   两列等高拉伸，对比度卡片填满右侧剩余高度。 */
 .tool-body.color-layout {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.tool-body.color-layout .tool-col {
+  min-height: 0;
+}
+.tool-body.color-layout .tool-col > .section {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 /* Hash 工具：单行输入 / 单行文件选择按钮；10 个结果行在宽主界面里两列排布。 */
 .hash-source .field,
