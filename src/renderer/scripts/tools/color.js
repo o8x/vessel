@@ -38,13 +38,9 @@
         recommend: '推荐前景色',
         recommendValue: '{color}（对比度 {ratio}:1）',
         fmtHex: 'HEX',
-        fmtHexa: 'HEXA',
         fmtRgb: 'RGB',
-        fmtRgba: 'RGBA',
         fmtHsl: 'HSL',
-        fmtHsla: 'HSLA',
         fmtHsv: 'HSV',
-        fmtHsva: 'HSBA',
         fmtOklch: 'OKLCH',
         fmtOklab: 'OKLAB',
       },
@@ -78,13 +74,9 @@
         recommend: 'Recommended foreground',
         recommendValue: '{color} (ratio {ratio}:1)',
         fmtHex: 'HEX',
-        fmtHexa: 'HEXA',
         fmtRgb: 'RGB',
-        fmtRgba: 'RGBA',
         fmtHsl: 'HSL',
-        fmtHsla: 'HSLA',
         fmtHsv: 'HSV',
-        fmtHsva: 'HSBA',
         fmtOklch: 'OKLCH',
         fmtOklab: 'OKLAB',
       },
@@ -512,37 +504,16 @@
     return `#${toHexPair(rgb.r)}${toHexPair(rgb.g)}${toHexPair(rgb.b)}`;
   }
 
-  function formatHexa(rgb) {
-    const alpha = Math.round(clamp01(rgb.a == null ? 1 : rgb.a) * 255);
-    return `#${toHexPair(rgb.r)}${toHexPair(rgb.g)}${toHexPair(rgb.b)}${alpha.toString(16).padStart(2, '0')}`;
-  }
-
-  function formatAlpha(alpha) {
-    return String(roundTo(clamp01(alpha == null ? 1 : alpha), 3));
-  }
-
   function formatRgb(rgb) {
     return `rgb(${Math.round(clamp(rgb.r, 0, 255))}, ${Math.round(clamp(rgb.g, 0, 255))}, ${Math.round(clamp(rgb.b, 0, 255))})`;
-  }
-
-  function formatRgba(rgb) {
-    return `rgba(${Math.round(clamp(rgb.r, 0, 255))}, ${Math.round(clamp(rgb.g, 0, 255))}, ${Math.round(clamp(rgb.b, 0, 255))}, ${formatAlpha(rgb.a)})`;
   }
 
   function formatHsl(hsl) {
     return `hsl(${roundTo(hsl.h, 1)}, ${roundTo(hsl.s, 1)}%, ${roundTo(hsl.l, 1)}%)`;
   }
 
-  function formatHsla(hsl, alpha) {
-    return `hsla(${roundTo(hsl.h, 1)}, ${roundTo(hsl.s, 1)}%, ${roundTo(hsl.l, 1)}%, ${formatAlpha(alpha)})`;
-  }
-
   function formatHsv(hsv) {
     return `hsv(${roundTo(hsv.h, 1)}, ${roundTo(hsv.s, 1)}%, ${roundTo(hsv.v, 1)}%)`;
-  }
-
-  function formatHsva(hsv, alpha) {
-    return `hsva(${roundTo(hsv.h, 1)}, ${roundTo(hsv.s, 1)}%, ${roundTo(hsv.v, 1)}%, ${formatAlpha(alpha)})`;
   }
 
   function formatOklch(oklch) {
@@ -563,7 +534,7 @@
     });
     const left = el('div', { class: 'flex min-w-0 flex-1 items-center gap-1.5' });
     left.append(
-      el('span', { class: 'shrink-0 text-[10px] font-semibold uppercase tracking-wide text-fg-muted' }, `${labelText}${colon}`),
+      el('span', { class: 'w-[48px] shrink-0 text-[10px] font-semibold uppercase tracking-wide text-fg-muted' }, `${labelText}${colon}`),
       el('div', { class: 'result-value min-w-0 flex-1 truncate text-[12px]' }, '—')
     );
     const value = left.lastChild;
@@ -666,13 +637,9 @@
 
     const formatRows = {
       hex: formatResultRow(i18n.t('color.fmtHex')),
-      hexa: formatResultRow(i18n.t('color.fmtHexa')),
       rgb: formatResultRow(i18n.t('color.fmtRgb')),
-      rgba: formatResultRow(i18n.t('color.fmtRgba')),
       hsl: formatResultRow(i18n.t('color.fmtHsl')),
-      hsla: formatResultRow(i18n.t('color.fmtHsla')),
       hsv: formatResultRow(i18n.t('color.fmtHsv')),
-      hsva: formatResultRow(i18n.t('color.fmtHsva')),
       oklch: formatResultRow(i18n.t('color.fmtOklch')),
       oklab: formatResultRow(i18n.t('color.fmtOklab')),
     };
@@ -809,13 +776,9 @@
       const oklch = rgbToOklch(rgb);
       const oklab = rgbToOklab(rgb);
       formatRows.hex.set(formatHex(rgb));
-      formatRows.hexa.set(formatHexa(rgb));
       formatRows.rgb.set(formatRgb(rgb));
-      formatRows.rgba.set(formatRgba(rgb));
       formatRows.hsl.set(formatHsl(hsl));
-      formatRows.hsla.set(formatHsla(hsl, rgb.a));
       formatRows.hsv.set(formatHsv(hsv));
-      formatRows.hsva.set(formatHsva(hsv, rgb.a));
       formatRows.oklch.set(formatOklch(oklch));
       formatRows.oklab.set(formatOklab(oklab));
     }
