@@ -36,8 +36,6 @@
         wcagAaaLarge: 'AAA 大字 (≥4.5:1)',
         pass: '通过',
         fail: '未通过',
-        recommend: '推荐前景色',
-        recommendValue: '{color}（对比度 {ratio}:1）',
         fmtHex: 'HEX',
         fmtRgb: 'RGB',
         fmtHsl: 'HSL',
@@ -73,8 +71,6 @@
         wcagAaaLarge: 'AAA large (≥4.5:1)',
         pass: 'Pass',
         fail: 'Fail',
-        recommend: 'Recommended foreground',
-        recommendValue: '{color} (ratio {ratio}:1)',
         fmtHex: 'HEX',
         fmtRgb: 'RGB',
         fmtHsl: 'HSL',
@@ -106,7 +102,6 @@
   }
 
   const WHITE = { r: 255, g: 255, b: 255, a: 1 };
-  const BLACK = { r: 0, g: 0, b: 0, a: 1 };
 
   /* ---------------- HEX 解析 ---------------- */
 
@@ -485,16 +480,6 @@
     };
   }
 
-  /* 给定背景色，推荐对比度更高的前景色（黑或白） */
-  function recommendForeground(bg) {
-    const background = flattenBackground(bg);
-    const white = contrastRatio(WHITE, background);
-    const black = contrastRatio(BLACK, background);
-    return white >= black
-      ? { color: '#ffffff', ratio: white }
-      : { color: '#000000', ratio: black };
-  }
-
   /* ---------------- 格式化 ---------------- */
 
   function toHexPair(value) {
@@ -532,7 +517,7 @@
   function formatResultRow(labelText) {
     const colon = i18n.getLocale() === 'en' ? ': ' : '：';
     const root = el('div', {
-      class: 'flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-1',
+      class: 'flex h-10 items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
     });
     const left = el('div', { class: 'flex min-w-0 flex-1 items-center gap-1.5' });
     left.append(
@@ -727,19 +712,11 @@
 
     const badgeBox = el('div', { class: 'flex flex-col gap-1.5' });
 
-    const recommendSwatch = el('div', {
-      class: 'h-5 w-5 shrink-0 rounded-control border border-border',
-      style: 'background-color: #ffffff;',
-    });
-    const recommendText = el('div', { class: 'text-[12px]' }, '—');
-    const recommendRow = el('div', { class: 'flex items-center gap-2' });
-    recommendRow.append(recommendSwatch, recommendText);
-
     const contrastGrid = el('div', { class: 'flex flex-col gap-2' });
     contrastGrid.append(ratioBox, badgeBox);
 
     const contrastSection = section(i18n.t('color.contrast'));
-    contrastSection.append(colorInputs, contrastGrid, recommendRow);
+    contrastSection.append(colorInputs, contrastGrid);
 
     /* ---------- 状态更新 ---------- */
 
@@ -815,7 +792,7 @@
 
     function makeBadge(labelText, passed) {
       const card = el('div', {
-        class: 'flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-1',
+        class: 'flex h-10 items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
       });
       const status = el('span', { class: 'shrink-0 text-[11px] font-medium' },
         passed ? i18n.t('color.pass') : i18n.t('color.fail'));
@@ -843,8 +820,6 @@
         ratioBox.style.backgroundColor = '';
         ratioLabel.style.color = '';
         ratioValue.style.color = '';
-        recommendText.textContent = '—';
-        recommendSwatch.style.backgroundColor = 'transparent';
         return;
       }
       /* 对比度卡片直接按设定的背景色 / 前景色渲染（文字用前景色）。 */
@@ -861,12 +836,6 @@
         makeBadge(i18n.t('color.wcagAaLarge'), result.ratio >= 3),
         makeBadge(i18n.t('color.wcagAaaLarge'), result.ratio >= 4.5)
       );
-      const recommended = recommendForeground(bg);
-      recommendSwatch.style.backgroundColor = recommended.color;
-      recommendText.textContent = i18n.t('color.recommendValue', {
-        color: recommended.color,
-        ratio: roundTo(recommended.ratio, 2),
-      });
     }
 
     function updateColor() {
