@@ -398,7 +398,7 @@
     }
 
     // 二维码：选项在上方、图像在下方。数据源固定为左侧「字符串」框内容。
-    const params = { ec: QR_ERROR_CORRECTION, size: 1024, version: 0, margin: 1 };
+    const params = { ec: QR_ERROR_CORRECTION, size: 1024, version: 0, margin: 2 };
     const qrBox = el('div', { class: 'encode-media-image' });
     const qrNote = el('div', { class: 'qr-note' }, '');
     const qrDownloadBtn = el('button', { class: 'encode-media-download', type: 'button' });
@@ -705,7 +705,7 @@
     }
 
     // Data Matrix：与二维码相同「左图右选项」面板，参数为形状 / 尺寸 / 版本 / 边框。
-    const dmParams = { format: 'square', size: 1024, version: '', margin: 1 };
+    const dmParams = { format: 'square', size: 1024, version: '', margin: 2 };
     const dmBox = el('div', { class: 'encode-media-image' });
     const dmNote = el('div', { class: 'qr-note' }, '');
     const dmDownloadBtn = el('button', { class: 'encode-media-download', type: 'button' });
