@@ -5,7 +5,7 @@
    全部逻辑在渲染层完成（纯前端、无 IPC、无新依赖）。 */
 
 (function registerColorTool() {
-  const { el, section, inputField, resultRow, copyText, Icons } = window.ShipsUI;
+  const { el, section, inputField, copyText, Icons } = window.ShipsUI;
   const i18n = window.ShipsI18n;
 
   i18n.extend({
@@ -555,6 +555,50 @@
 
   /* ------------------------------ 颜色核心算法结束 ------------------------------ */
 
+  /* 格式换算结果行：单行「Label：值」压缩行高，右侧保留复制按钮。 */
+  function formatResultRow(labelText) {
+    const colon = i18n.getLocale() === 'en' ? ': ' : '：';
+    const root = el('div', {
+      class: 'flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-1',
+    });
+    const left = el('div', { class: 'flex min-w-0 flex-1 items-center gap-1.5' });
+    left.append(
+      el('span', { class: 'shrink-0 text-[10px] font-semibold uppercase tracking-wide text-fg-muted' }, `${labelText}${colon}`),
+      el('div', { class: 'result-value min-w-0 flex-1 truncate text-[12px]' }, '—')
+    );
+    const value = left.lastChild;
+    const button = el('button', {
+      class: 'icon-btn h-6 w-6 shrink-0',
+      type: 'button',
+      'data-tip': i18n.t('common.copy'),
+    });
+    button.innerHTML = Icons.copy(14);
+    button.style.visibility = 'hidden';
+    let copyTimer = null;
+    button.addEventListener('click', async () => {
+      const raw = value.dataset.raw || value.textContent;
+      const ok = await copyText(raw);
+      if (!ok) return;
+      clearTimeout(copyTimer);
+      button.innerHTML = Icons.check(14);
+      button.style.color = 'var(--color-success)';
+      copyTimer = setTimeout(() => {
+        button.innerHTML = Icons.copy(14);
+        button.style.color = '';
+      }, (window.ShipsConstants && window.ShipsConstants.COPY_FEEDBACK_MS) || 1200);
+    });
+    root.append(left, button);
+    return {
+      root,
+      set(text) {
+        const empty = text == null || text === '';
+        value.textContent = empty ? '—' : String(text);
+        value.dataset.raw = empty ? '' : String(text);
+        button.style.visibility = empty ? 'hidden' : 'visible';
+      },
+    };
+  }
+
   /* 棋盘格背景（用内联样式实现，便于看清透明度） */
   const CHECKERBOARD_STYLE =
     'background-image: linear-gradient(45deg, #d9d9de 25%, transparent 25%),' +
@@ -621,16 +665,16 @@
     /* ---------- 格式换算区 ---------- */
 
     const formatRows = {
-      hex: resultRow(i18n.t('color.fmtHex')),
-      hexa: resultRow(i18n.t('color.fmtHexa')),
-      rgb: resultRow(i18n.t('color.fmtRgb')),
-      rgba: resultRow(i18n.t('color.fmtRgba')),
-      hsl: resultRow(i18n.t('color.fmtHsl')),
-      hsla: resultRow(i18n.t('color.fmtHsla')),
-      hsv: resultRow(i18n.t('color.fmtHsv')),
-      hsva: resultRow(i18n.t('color.fmtHsva')),
-      oklch: resultRow(i18n.t('color.fmtOklch')),
-      oklab: resultRow(i18n.t('color.fmtOklab')),
+      hex: formatResultRow(i18n.t('color.fmtHex')),
+      hexa: formatResultRow(i18n.t('color.fmtHexa')),
+      rgb: formatResultRow(i18n.t('color.fmtRgb')),
+      rgba: formatResultRow(i18n.t('color.fmtRgba')),
+      hsl: formatResultRow(i18n.t('color.fmtHsl')),
+      hsla: formatResultRow(i18n.t('color.fmtHsla')),
+      hsv: formatResultRow(i18n.t('color.fmtHsv')),
+      hsva: formatResultRow(i18n.t('color.fmtHsva')),
+      oklch: formatResultRow(i18n.t('color.fmtOklch')),
+      oklab: formatResultRow(i18n.t('color.fmtOklab')),
     };
 
     /* 格式换算每行只显示一个结果框。 */
