@@ -416,13 +416,15 @@
     diffB.input.addEventListener('input', updateDiff);
     diffB.input.addEventListener('blur', updateDiff);
 
-    // 800×550 主界面：左右两列（左：当前时间 + 时间戳 → 日期；右：日期 → 时间戳 + 时间戳差值）。
+    // 800×550 主界面：当前时间横跨整行，下方左右两列
+    //（左：时间戳 → 日期；右：日期 → 时间戳 + 时间戳差值）。
+    nowSection.classList.add('span-all');
     container.classList.add('tool-cols');
     const leftCol = el('div', { class: 'tool-col' });
     const rightCol = el('div', { class: 'tool-col' });
-    leftCol.append(nowSection, toDateSection);
+    leftCol.append(toDateSection);
     rightCol.append(toTsSection, diffSection);
-    container.append(leftCol, rightCol);
+    container.append(nowSection, leftCol, rightCol);
 
     updateNow();
     updateFromTimestamp();
