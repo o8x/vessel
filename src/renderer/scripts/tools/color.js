@@ -605,10 +605,7 @@
     const copyHexBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
     copyHexBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(13)), el('span', {}, i18n.t('color.copyHex')));
 
-    const inputActions = el('div', { class: 'mt-2 flex flex-wrap gap-1.5' });
-    inputActions.append(randomBtn, copyHexBtn);
-
-    /* ---------- 预览色块 + 输入框（合并为一行） ---------- */
+    /* ---------- 预览色块 + 输入框 + 两个按钮（同一行占满整行） ---------- */
 
     const swatch = el('div', {
       class: 'color-swatch h-[72px] w-[72px] shrink-0 rounded-control border border-border',
@@ -624,14 +621,13 @@
       'aria-label': i18n.t('color.pickColor'),
     });
     swatch.append(swatchFill, swatchPicker);
+    colorField.classList.add('min-w-0', 'flex-1');
 
-    const previewText = el('div', { class: 'min-w-0 flex-1' });
-    previewText.append(colorField, inputActions);
-
-    const previewRow = el('div', { class: 'flex items-start gap-3' });
-    previewRow.append(swatch, previewText);
+    const previewRow = el('div', { class: 'flex w-full items-center gap-2' });
+    previewRow.append(swatch, colorField, randomBtn, copyHexBtn);
 
     const inputSection = section();
+    inputSection.classList.add('span-all');
     inputSection.append(previewRow);
 
     /* ---------- 格式换算区 ---------- */
@@ -649,7 +645,8 @@
       oklab: resultRow(i18n.t('color.fmtOklab')),
     };
 
-    const formatGrid = el('div', { class: 'grid grid-cols-2 gap-1.5' });
+    /* 格式换算每行只显示一个结果框。 */
+    const formatGrid = el('div', { class: 'flex flex-col gap-1.5' });
     for (const key of Object.keys(formatRows)) formatGrid.appendChild(formatRows[key].root);
 
     const formatsSection = section(i18n.t('color.formats'));
@@ -905,13 +902,14 @@
     updateColor();
     renderContrast();
 
-    // 800×550 主界面：左列输入与对比度（较窄），右列格式换算（较宽，两列结果不换行）。
+    // 800×550 主界面：顶部色块 + 输入框 + 两个按钮占满整行；
+    // 下方左列对比度检查（320px），右列格式换算（1fr，一行一个结果框）。
     container.classList.add('tool-cols', 'color-layout');
     const leftCol = el('div', { class: 'tool-col' });
-    leftCol.append(inputSection, contrastSection);
+    leftCol.appendChild(contrastSection);
     const rightCol = el('div', { class: 'tool-col' });
     rightCol.appendChild(formatsSection);
-    container.append(leftCol, rightCol);
+    container.append(inputSection, leftCol, rightCol);
   }
 
   window.ShipsToolRegistry.register({ id: 'color', icon: 'color', mount });

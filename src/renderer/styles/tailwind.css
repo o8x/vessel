@@ -2566,7 +2566,7 @@ body.file-window .fm-tree-row {
 .tool-col.span-all {
   grid-column: 1 / -1;
 }
-/* 颜色工具：左列（输入 + 对比度）稍窄，右列格式换算稍宽，避免 2 列换算卡片折行。 */
+/* 颜色工具：顶部输入行跨整行；下方左列对比度（320px）、右列格式换算（1fr）。 */
 .tool-body.color-layout {
   grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
 }
