@@ -588,7 +588,7 @@
     /* ---------- 输入区 ---------- */
 
     const colorInput = el('input', {
-      class: 'field font-mono',
+      class: 'field h-[34px] py-0 font-mono',
       type: 'text',
       spellcheck: 'false',
       autocomplete: 'off',
@@ -599,16 +599,18 @@
     const colorField = inputField('', colorInput);
     colorField.appendChild(colorHint);
 
-    const randomBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
+    /* 顶部大按钮：与输入框等高（34px）。 */
+    const bigBtnClass = 'btn h-[34px] shrink-0 px-3 py-0 text-[12px]';
+    const randomBtn = el('button', { class: bigBtnClass, type: 'button' });
     randomBtn.append(el('span', { class: 'inline-flex' }, Icons.refresh(13)), el('span', {}, i18n.t('color.random')));
 
-    const copyHexBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
+    const copyHexBtn = el('button', { class: bigBtnClass, type: 'button' });
     copyHexBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(13)), el('span', {}, i18n.t('color.copyHex')));
 
     /* ---------- 预览色块 + 输入框 + 两个按钮（同一行占满整行） ---------- */
 
     const swatch = el('div', {
-      class: 'color-swatch h-[72px] w-[72px] shrink-0 rounded-control border border-border',
+      class: 'color-swatch h-[34px] w-[34px] shrink-0 rounded-control border border-border',
       style: CHECKERBOARD_STYLE,
       'data-tip': i18n.t('color.pickColor'),
     });
@@ -623,7 +625,7 @@
     swatch.append(swatchFill, swatchPicker);
     colorField.classList.add('min-w-0', 'flex-1');
 
-    const previewRow = el('div', { class: 'flex w-full items-center gap-2' });
+    const previewRow = el('div', { class: 'flex w-full items-start gap-2' });
     previewRow.append(swatch, colorField, randomBtn, copyHexBtn);
 
     const inputSection = section();
