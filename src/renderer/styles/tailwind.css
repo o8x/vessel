@@ -433,11 +433,13 @@
   background: var(--color-surface);
   overflow: hidden;
 }
-/* 左侧图像 / 右侧选项：选项纵向排列，触发器加宽加高便于点击与看清。 */
+/* 左侧图像 / 右侧选项：图像区为正方形（四周 8px 等宽 padding），
+   选项列自适应占用右侧剩余宽度。 */
 .encode-media-options {
   display: flex;
-  flex: 0 0 152px;
-  width: 152px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
   flex-direction: column;
   gap: 8px;
   padding: 8px;
@@ -472,7 +474,10 @@
 /* 图像预览区：白底居中，矢量 SVG 按比例铺满；悬停显示下载按钮。 */
 .encode-media-preview {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1 / 1;
   min-width: 0;
   min-height: 0;
   display: flex;
