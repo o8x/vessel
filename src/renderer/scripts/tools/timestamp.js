@@ -8,6 +8,7 @@
     zh: {
       timestamp: {
         now: '当前时间',
+        nowTimestamps: '当前时间戳',
         toDate: '时间戳 → 日期',
         toTs: '日期 → 时间戳',
         timestamp: '时间戳',
@@ -44,6 +45,7 @@
     en: {
       timestamp: {
         now: 'Current time',
+        nowTimestamps: 'Current timestamps',
         toDate: 'Timestamp → Date',
         toTs: 'Date → Timestamp',
         timestamp: 'Timestamp',
@@ -274,7 +276,9 @@
       ms: resultRow(i18n.t('timestamp.milliseconds')),
       ns: resultRow(i18n.t('timestamp.nanoseconds')),
     };
-    nowSection.append(nowRow, nowRows.s.root, nowRows.ms.root, nowRows.ns.root);
+    nowSection.appendChild(nowRow);
+    const nowTsSection = section(i18n.t('timestamp.nowTimestamps'));
+    nowTsSection.append(nowRows.s.root, nowRows.ms.root, nowRows.ns.root);
 
     const toDateSection = section(i18n.t('timestamp.toDate'));
     const tsField = field(i18n.t('timestamp.timestamp'), {
@@ -416,13 +420,13 @@
     diffB.input.addEventListener('input', updateDiff);
     diffB.input.addEventListener('blur', updateDiff);
 
-    // 800×550 主界面：当前时间横跨整行，下方左右两列
-    //（左：时间戳 → 日期；右：日期 → 时间戳 + 时间戳差值）。
+    // 800×550 主界面：最上方当前时间横跨整行；动态时间戳为左列顶部独立小标题模块，
+    // 下方左列「时间戳 → 日期」，右列「日期 → 时间戳 + 时间戳差值」。
     nowSection.classList.add('span-all');
     container.classList.add('tool-cols');
     const leftCol = el('div', { class: 'tool-col' });
     const rightCol = el('div', { class: 'tool-col' });
-    leftCol.append(toDateSection);
+    leftCol.append(nowTsSection, toDateSection);
     rightCol.append(toTsSection, diffSection);
     container.append(nowSection, leftCol, rightCol);
 
