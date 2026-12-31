@@ -23,7 +23,6 @@
         sectionExplain: '模式解释',
         patternPlaceholder: '例如 \\d{3}-\\d{4}',
         flagsPlaceholder: 'gim',
-        flagsHint: 'g 全局 · i 忽略大小写 · m 多行 · s 跨行 · u Unicode · y 粘性',
         flagsInvalid: '标志无效：仅支持 g i m s u y，且不能重复',
         patternInvalid: '正则无效：{message}',
         testPlaceholder: '粘贴待测试的文本…',
@@ -101,7 +100,6 @@
         sectionExplain: 'Explanation',
         patternPlaceholder: 'e.g. \\d{3}-\\d{4}',
         flagsPlaceholder: 'gim',
-        flagsHint: 'g global · i ignore case · m multiline · s dotAll · u unicode · y sticky',
         flagsInvalid: 'Invalid flags: only g i m s u y are allowed, without duplicates',
         patternInvalid: 'Invalid pattern: {message}',
         testPlaceholder: 'Paste the text to test…',
@@ -544,7 +542,6 @@
     /* 错误提示紧贴各自输入框下方（红色小字），与进制转换工具的写法一致。 */
     const patternError = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, '');
     const flagsError = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, '');
-    const flagsHelp = el('div', { class: 'text-[10px] text-fg-muted' }, i18n.t('regex.flagsHint'));
 
     const clearBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
     clearBtn.append(el('span', { class: 'inline-flex' }, Icons.trash(13)));
@@ -635,7 +632,7 @@
       });
       snippetRow.appendChild(button);
     }
-    patternSection.append(patternRow, flagRow, flagsHelp, snippetRow);
+    patternSection.append(patternRow, flagRow, snippetRow);
 
     /* ---------- 模式解释 ---------- */
 
