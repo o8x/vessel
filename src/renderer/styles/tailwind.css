@@ -2658,11 +2658,50 @@ body.file-window .fm-tree-row {
 .encode-result-editor .cm-s-default .cm-bracket {
   color: var(--color-fg-muted);
 }
-/* 进制 / 单位转换：左右双列时每列内输入框按两列排列，避免过宽或过窄。 */
+/* 进制 / 单位转换：每个字段独占一行，左侧 Label：右侧输入框（结果值同款）。 */
 .section.radix-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+.radix-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.radix-row-label {
+  flex: 0 0 76px;
+  width: 76px;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 30px;
+  color: var(--color-fg-muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.radix-row-control {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.radix-row-control .field {
+  height: 30px;
+  min-height: 0;
+  padding: 4px 10px;
+  line-height: 20px;
+}
+.radix-row-meta {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--color-fg-muted);
+}
+.radix-row-meta:empty {
+  display: none;
 }
 /* 编码转换：字段、文本处理分区及标题统一 8px 间距。 */
 .encode-root {

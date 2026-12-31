@@ -1,8 +1,19 @@
 'use strict';
 
 (function registerRadixUnitsTool() {
-  const { el, section, inputField } = window.ShipsUI;
+  const { el, section } = window.ShipsUI;
   const i18n = window.ShipsI18n;
+
+  /* 单行字段：左侧「Label：」、右侧输入框 / 结果值；错误提示放在输入框下方。 */
+  function radixRow(labelText, control) {
+    const row = el('div', { class: 'radix-row' });
+    const colon = i18n.getLocale() === 'en' ? ':' : '：';
+    row.appendChild(el('span', { class: 'radix-row-label' }, `${labelText}${colon}`));
+    const controlWrap = el('div', { class: 'radix-row-control' });
+    controlWrap.appendChild(control);
+    row.appendChild(controlWrap);
+    return { row, controlWrap };
+  }
 
   i18n.extend({
     zh: {
@@ -110,10 +121,10 @@
         autocomplete: 'off',
         placeholder: placeholder || '',
       });
-      const wrapper = inputField(labelText, input);
-      const meta = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, '');
-      wrapper.appendChild(meta);
-      rowsSection.appendChild(wrapper);
+      const { row: rowEl, controlWrap } = radixRow(labelText, input);
+      const meta = el('div', { class: 'radix-row-meta' }, '');
+      controlWrap.appendChild(meta);
+      rowsSection.appendChild(rowEl);
       const row = { base, input, meta, setError: null };
       input.addEventListener('input', () => onInput(row));
       input.addEventListener('blur', () => onInput(row));
@@ -174,9 +185,9 @@
 
     function resultField(labelText) {
       const value = el('div', { class: 'field font-mono' }, '—');
-      const wrap = inputField(labelText, value);
-      rowsSection.appendChild(wrap);
-      return { root: wrap, set: (text) => (value.textContent = text) };
+      const { row } = radixRow(labelText, value);
+      rowsSection.appendChild(row);
+      return { root: row, set: (text) => (value.textContent = text) };
     }
 
     function resetErrors() {
@@ -231,10 +242,10 @@
         autocomplete: 'off',
         placeholder: unit.placeholder || '',
       });
-      const wrapper = inputField(i18n.t(unit.labelKey), input);
-      const meta = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, '');
-      wrapper.appendChild(meta);
-      rowsSection.appendChild(wrapper);
+      const { row: rowEl, controlWrap } = radixRow(i18n.t(unit.labelKey), input);
+      const meta = el('div', { class: 'radix-row-meta' }, '');
+      controlWrap.appendChild(meta);
+      rowsSection.appendChild(rowEl);
       const row = { unit, input, meta };
       rows.push(row);
       input.addEventListener('input', () => onInput(row));
