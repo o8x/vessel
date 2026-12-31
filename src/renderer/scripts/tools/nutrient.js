@@ -7,6 +7,7 @@
   i18n.extend({
     zh: {
       nutrient: {
+        section: '营养成分',
         hint: '输入每 100g 的营养成分，实时换算为能量与运动消耗',
         name: '商品名',
         namePlaceholder: '商品的名称',
@@ -70,6 +71,7 @@
     },
     en: {
       nutrient: {
+        section: 'Nutrition facts',
         hint: 'Enter nutrition per 100g to convert into energy and exercise',
         name: 'Product name',
         namePlaceholder: 'Name of the product',
@@ -181,7 +183,7 @@
       grid.appendChild(inputField(i18n.t(field.label), input));
     }
 
-    const inputSection = section();
+    const inputSection = section(i18n.t('nutrient.section'));
     inputSection.append(nameRow, grid);
 
     const resultSection = section(i18n.t('nutrient.results'));
