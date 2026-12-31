@@ -522,8 +522,8 @@
     const calc6Section = section();
     for (const key of Object.keys(rows6)) calc6Section.appendChild(rows6[key].root);
 
-    const splitSection = section();
-    const splitField = field(i18n.t('subnet.splitLabel'), {
+    const splitSection = section(i18n.t('subnet.splitLabel'));
+    const splitField = field(null, {
       placeholder: i18n.t('subnet.splitPlaceholder'),
       spellcheck: 'false',
     });
@@ -942,14 +942,15 @@
       }, (window.ShipsConstants && window.ShipsConstants.COPY_FEEDBACK_MS) || 1200);
     });
 
-    // 800×550 主界面：输入与归属地横跨整行；左列网段结果（v4 / v6 / 子网划分），右列 DNS / WHOIS。
+    // 800×550 主界面：输入与归属地横跨整行；左列网段结果（v4 / v6），
+    // 右列子网数量（独立小标题模块）+ DNS / WHOIS。
     container.classList.add('tool-cols');
     inputSection.classList.add('span-all');
     geoSection.classList.add('span-all');
     const leftCol = el('div', { class: 'tool-col' });
-    leftCol.append(baseSection, v6FormSection, calcSection, calc6Section, splitSection);
+    leftCol.append(baseSection, v6FormSection, calcSection, calc6Section);
     const rightCol = el('div', { class: 'tool-col' });
-    rightCol.append(dnsSection, whoisSection);
+    rightCol.append(splitSection, dnsSection, whoisSection);
     container.append(inputSection, geoSection, leftCol, rightCol);
     update();
   }
