@@ -905,7 +905,13 @@
     updateColor();
     renderContrast();
 
-    container.append(inputSection, formatsSection, contrastSection);
+    // 800×550 主界面：左列输入与对比度（较窄），右列格式换算（较宽，两列结果不换行）。
+    container.classList.add('tool-cols', 'color-layout');
+    const leftCol = el('div', { class: 'tool-col' });
+    leftCol.append(inputSection, contrastSection);
+    const rightCol = el('div', { class: 'tool-col' });
+    rightCol.appendChild(formatsSection);
+    container.append(leftCol, rightCol);
   }
 
   window.ShipsToolRegistry.register({ id: 'color', icon: 'color', mount });

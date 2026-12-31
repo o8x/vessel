@@ -989,7 +989,7 @@ function setTray(tray) {
 /* ------------------------------- 主窗口 ---------------------------------
    当前桌面中央的标准窗口（普通层级、不跨桌面）；位置记入 main-window.json，
    下次还原；关闭按钮 = 隐藏（应用常驻托盘）。 */
-// 固定 640×480（不可缩放）。
+// 固定 800×550（不可缩放）。
 function mainWindowSize() {
   return { width: MAIN_WINDOW.width, height: MAIN_WINDOW.height };
 }
@@ -1105,7 +1105,7 @@ function createWindowWindow() {
     show: false,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 16 },
-    // 固定 640×480：不可缩放 / 最大化，但可拖动位置。
+    // 固定 800×550：不可缩放 / 最大化，但可拖动位置。
     resizable: false,
     movable: true,
     minimizable: true,

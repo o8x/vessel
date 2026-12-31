@@ -45,7 +45,7 @@
     state.cleanup = null;
     dom.content.innerHTML = '';
     dom.headerHost.innerHTML = '';
-    dom.headerHost.classList.remove('is-compact');
+    dom.headerHost.classList.remove('is-compact', 'header-no-anim');
     headerCompact = false;
     headerLockUntil = 0;
     if (headerScrollFrame) {
@@ -57,6 +57,15 @@
     if (!tool) {
       dom.content.innerHTML = emptyState(i18n.t('emptyTools'));
       return;
+    }
+
+    // 默认紧凑标题的工具：在挂载内容前先无动画切到紧凑态，避免挂载时的布局测量
+    // 先把常态标题画出来、随后再播放收起动画，看起来像进入工具时自动滚动一下。
+    const initialCompact = tool.defaultCompactHeader === true;
+    if (initialCompact) {
+      dom.headerHost.classList.add('header-no-anim', 'is-compact');
+      headerCompact = true;
+      headerLockUntil = performance.now() + headerCollapseLockMs;
     }
 
     const header = el('div', { class: 'tool-head' });
@@ -79,8 +88,14 @@
     }
 
     dom.content.scrollTop = 0;
-    // 工具注册项可设 defaultCompactHeader: true，进入时标题默认收起（仍可用鼠标滚轮展开 / 再收起）。
-    updateHeaderCompact(Boolean(tool && tool.defaultCompactHeader === true));
+    if (initialCompact) {
+      // 首帧绘制完成后恢复过渡，后续鼠标滚轮展开 / 收起仍有动画。
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => dom.headerHost.classList.remove('header-no-anim'));
+      });
+    } else {
+      updateHeaderCompact(false);
+    }
   }
 
   /* 工具标题固定在内容区上方；内容滚动后标题缩小、说明并到同一行。 */

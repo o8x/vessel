@@ -794,12 +794,14 @@
       }, 1200);
     });
 
-    container.append(
-      patternSection,
-      testSection,
-      replaceSection,
-      explainSection
-    );
+    // 800×550 主界面：表达式区横跨整行；下方左列测试文本与匹配结果，右列替换与模式解释。
+    container.classList.add('tool-cols');
+    patternSection.classList.add('span-all');
+    const testCol = el('div', { class: 'tool-col' });
+    testCol.appendChild(testSection);
+    const replaceCol = el('div', { class: 'tool-col' });
+    replaceCol.append(replaceSection, explainSection);
+    container.append(patternSection, testCol, replaceCol);
 
     syncFlagButtons();
     update();

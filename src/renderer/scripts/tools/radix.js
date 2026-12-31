@@ -292,6 +292,8 @@
   }
 
   function mount(container) {
+    // 800×550 主界面：进制转换在左、单位转换在右。
+    container.classList.add('tool-cols');
     mountRadix(container);
     return mountUnits(container);
   }

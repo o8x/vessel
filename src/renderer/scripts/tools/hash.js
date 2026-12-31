@@ -173,6 +173,8 @@
     const modeSection = section();
     modeSection.appendChild(modeSegment.root);
 
+    // 结果行在宽主界面里两列排布，减少纵向滚动。
+    outSection.classList.add('hash-results-grid');
     container.append(modeSection, stringPanel, filePanel, outSection);
   }
 

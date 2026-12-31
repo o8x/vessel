@@ -255,11 +255,11 @@ const SETTINGS_WINDOW = Object.assign(
   appConfig.settingsWindow || {}
 );
 
-// 主窗口：固定 640×480 的标准窗口（不可缩放），仅位置可拖动。
+// 主窗口：固定 800×550 的标准窗口（不可缩放），仅位置可拖动。
 const MAIN_WINDOW = Object.assign(
   {
-    width: 640,
-    height: 480,
+    width: 800,
+    height: 550,
     cornerRadius: 10,
   },
   appConfig.mainWindow || {}

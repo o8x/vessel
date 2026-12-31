@@ -242,7 +242,13 @@
     };
     tdeeSection.append(tdeeGrid, tdeeRows.bmr.root, tdeeRows.daily.root);
 
-    container.append(inputSection, resultSection, actions, tdeeSection);
+    // 800×550 主界面：左列营养成分输入 + TDEE，右列计算结果与复制按钮。
+    container.classList.add('tool-cols');
+    const leftCol = el('div', { class: 'tool-col' });
+    const rightCol = el('div', { class: 'tool-col' });
+    leftCol.append(inputSection, tdeeSection);
+    rightCol.append(resultSection, actions);
+    container.append(leftCol, rightCol);
 
     function numberField(labelKey, value) {
       const input = el('input', { class: 'field font-mono', type: 'number', min: '0', spellcheck: 'false' });

@@ -624,7 +624,13 @@
       disposeTwofa = window.ShipsTwofaTool.mount(twofaSection);
     }
 
-    container.append(twofaSection, typeSection, optionSection, resultSection);
+    // 800×550 主界面：左列 2FA + 生成选项，右列生成结果。
+    container.classList.add('tool-cols');
+    const leftCol = el('div', { class: 'tool-col' });
+    const rightCol = el('div', { class: 'tool-col' });
+    leftCol.append(twofaSection, typeSection, optionSection);
+    rightCol.appendChild(resultSection);
+    container.append(leftCol, rightCol);
 
     syncOptions();
     generate();

@@ -416,7 +416,13 @@
     diffB.input.addEventListener('input', updateDiff);
     diffB.input.addEventListener('blur', updateDiff);
 
-    container.append(nowSection, toDateSection, toTsSection, diffSection);
+    // 800×550 主界面：左右两列（左：当前时间 + 时间戳 → 日期；右：日期 → 时间戳 + 时间戳差值）。
+    container.classList.add('tool-cols');
+    const leftCol = el('div', { class: 'tool-col' });
+    const rightCol = el('div', { class: 'tool-col' });
+    leftCol.append(nowSection, toDateSection);
+    rightCol.append(toTsSection, diffSection);
+    container.append(leftCol, rightCol);
 
     updateNow();
     updateFromTimestamp();

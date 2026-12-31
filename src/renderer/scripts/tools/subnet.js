@@ -942,7 +942,15 @@
       }, (window.ShipsConstants && window.ShipsConstants.COPY_FEEDBACK_MS) || 1200);
     });
 
-    container.append(inputSection, geoSection, baseSection, v6FormSection, calcSection, calc6Section, splitSection, dnsSection, whoisSection);
+    // 800×550 主界面：输入与归属地横跨整行；左列网段结果（v4 / v6 / 子网划分），右列 DNS / WHOIS。
+    container.classList.add('tool-cols');
+    inputSection.classList.add('span-all');
+    geoSection.classList.add('span-all');
+    const leftCol = el('div', { class: 'tool-col' });
+    leftCol.append(baseSection, v6FormSection, calcSection, calc6Section, splitSection);
+    const rightCol = el('div', { class: 'tool-col' });
+    rightCol.append(dnsSection, whoisSection);
+    container.append(inputSection, geoSection, leftCol, rightCol);
     update();
   }
 

@@ -40,8 +40,8 @@
   "vessel": {
     "showDockIcon": false,
     "mainWindow": {
-      "width": 640,
-      "height": 480,
+      "width": 800,
+      "height": 550,
       "cornerRadius": 10
     },
     "settingsWindow": {

@@ -418,8 +418,9 @@
   display: none;
 }
 .encode-media {
-  height: var(--encode-box-height, 200px);
+  height: 100%;
   min-width: 0;
+  min-height: 0;
 }
 .encode-media-pane {
   display: flex;
@@ -2471,7 +2472,7 @@ body.file-window .fm-tree-row {
 
 /* 主界面是独立的普通窗口：
    - 顶部让出系统红绿灯位置，标题栏区域可拖动；
-   - 内容区加宽，工具内容自适应多列（auto-fit：单项自动铺满、多项自动分栏）。 */
+   - 内容区加宽（800×550 主界面下可用宽度 760px），工具默认单列，需要双列的工具显式加 .tool-cols。 */
 #tabbar {
   padding-left: 80px;
   -webkit-app-region: drag;
@@ -2491,12 +2492,39 @@ body.file-window .fm-tree-row {
 }
 .tool-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-card-gap);
   align-items: start;
 }
 .tool-body > .section {
   margin-bottom: 0;
+}
+/* 800×550 主界面：工具可按需声明双列布局（默认单列，避免多分区工具被自动分栏打乱）。 */
+.tool-body.tool-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tool-col {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-card-gap);
+}
+.tool-col > .section {
+  margin-bottom: 0;
+}
+.tool-body.tool-cols > .span-all,
+.tool-col.span-all {
+  grid-column: 1 / -1;
+}
+/* 颜色工具：左列（输入 + 对比度）稍窄，右列格式换算稍宽，避免 2 列换算卡片折行。 */
+.tool-body.color-layout {
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+}
+/* Hash 工具：10 个结果行在宽主界面里两列排布。 */
+.section.hash-results-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 /* Uniform vertical rhythm: sections are 10px apart, children 10px apart. */
@@ -2511,18 +2539,22 @@ body.file-window .fm-tree-row {
 .section.hidden {
   display: none;
 }
-/* 文本处理：左侧输入 / 右侧高亮结果编辑器并排。 */
+/* 文本处理：左侧输入 / 右侧高亮结果编辑器并排，高度占满工具剩余可用空间（fill）。 */
 .encode-pair {
   display: grid;
+  flex: 1 1 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   align-items: stretch;
+  min-height: 0;
 }
 .encode-pair > * {
   min-width: 0;
+  min-height: 0;
 }
 .encode-pair .field {
-  height: var(--encode-box-height, 200px);
+  height: 100%;
+  min-height: 0;
   padding: 8px 10px;
   resize: none;
   overflow: auto;
@@ -2531,9 +2563,11 @@ body.file-window .fm-tree-row {
 }
 .encode-result-editor {
   position: relative;
+  height: 100%;
+  min-height: 0;
 }
 .encode-result-editor .CodeMirror {
-  height: var(--encode-box-height, 200px);
+  height: 100%;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -2610,10 +2644,10 @@ body.file-window .fm-tree-row {
 .encode-result-editor .cm-s-default .cm-bracket {
   color: var(--color-fg-muted);
 }
-/* 进制 / 单位转换的输入框一行三个，避免过宽。 */
+/* 进制 / 单位转换：左右双列时每列内输入框按两列排列，避免过宽或过窄。 */
 .section.radix-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 /* 编码转换：字段、文本处理分区及标题统一 8px 间距。 */
@@ -2629,10 +2663,20 @@ body.file-window .fm-tree-row {
   gap: var(--space-2);
   margin-bottom: 0;
 }
+/* 文本处理注册 fill: true：第一个分区（两个并排输入框）吃满剩余高度，
+   文本处理开关区固定在底部；整个页面无外层滚动条，仅输入框 / 编辑器内部滚动。 */
+#content.tool-fill .encode-root > .section:first-child {
+  flex: 1 1 auto;
+  min-height: 0;
+}
 
 /* 工具标题区：固定在内容区上方，不随内容滚动；滚动后切换为紧凑的单行标题。 */
 #tool-head-host {
   transition: padding-top 0.18s ease;
+}
+#tool-head-host.header-no-anim,
+#tool-head-host.header-no-anim * {
+  transition: none !important;
 }
 #tool-head-host.is-compact {
   padding-top: 8px;
@@ -3243,7 +3287,7 @@ body.file-window .fm-tree-row {
 }
 .game-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 8px;
 }
 .game-grid[hidden] {
