@@ -245,8 +245,9 @@
       rowsSection.appendChild(rowEl);
       const row = { unit, input, meta };
       rows.push(row);
+      // 只在用户实际编辑（input）时换算；失焦不重算，避免用已四舍五入的
+      // 其它单位显示值回算（如字节 1 → GiB 显示值失焦回算成 0.9999999xx）。
       input.addEventListener('input', () => onInput(row));
-      input.addEventListener('blur', () => onInput(row));
     }
 
     const state = { editing: null };
