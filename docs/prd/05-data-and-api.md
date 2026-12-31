@@ -109,7 +109,7 @@
 | `file-window:set-top` | `{ value: boolean }` | `{ ok, alwaysOnTop }` | 独立文件窗口的置顶开关：写 `settings.fileWindowAlwaysOnTop`；**默认关**（普通窗口），持久 |
 | `file-window:snap-size` | `{ height }` | `{ ok, height? }` | 保留兼容：独立文件窗口已**不再自动对齐整行高度**，渲染层不再调用；通道仍按工作区 / 最小高度夹取后设置内容高度；只接受来自该窗口的请求 |
 | `file-editor:open` | `{ sessionId, path, name? }` | `{ ok, error? }` | 从文件管理器打开一扇内置编辑器窗口（每文件一扇、可多开）；`sessionId` 必须是**发起窗口自己**的 SFTP 会话；只接受终端窗口 / 独立文件窗口的请求 |
-| `file-editor:open-local` | — | `{ ok, path?, name?, error?, canceled? }` | 编辑器窗口内「打开文件」：拉起系统打开面板，把**当前窗口**切换到选中的本地文件（仅本地文件；超过 128MB 返回 `{ ok:false, error:'too-large' }`；取消返回 `{ ok:false, canceled:true }`） |
+| `file-editor:open-local` | `{ path? }`（可选；省略时拉起系统打开面板） | `{ ok, path?, name?, error?, canceled? }` | 编辑器窗口内「打开文件」：无 `path` 时拉起系统打开面板；传 `{ path }` 时直接打开指定本地绝对路径（拖动文件进来用）；两者都把**当前窗口**切换到该本地文件（仅本地文件；超过 128MB 返回 `{ ok:false, error:'too-large' }`；取消返回 `{ ok:false, canceled:true }`）；只接受来自编辑器窗口的请求 |
 | `file-editor:new-local` | — | `{ ok, path?, error? }` | 新建**本地**文件（落在设置里配置的「文件下载目录」，文件名 `scratch-<时间戳>.txt`，重名自动加序号）并用内置编辑器打开；不依赖 SSH / SFTP；只接受终端窗口 / 独立文件窗口的请求 |
 | `file-editor:info` | — | `{ ok, path, name, reference, local? }` | 编辑器启动后读取当前文件信息与引用（`用户名@地址:路径`）；本地临时文件时 `reference` 为本地路径、`local: true`；只接受来自编辑器窗口的请求 |
 | `file-editor:read` | `{ maxBytes? }` | `{ ok, content, size, bytesRead, truncated, mtime, binary, error?, code? }` | 读取当前文件文本（≤ 128MiB、拒绝目录；本地直接读 fs）；`maxBytes` 给定时只读取前 N 字节（按 UTF-8 字符边界截断，返回完整 `size` 与 `truncated: true`），默认由渲染层传 2MiB（大文件预览）；含 NUL 的二进制内容不报错，按有损 UTF-8 解码返回并置 `binary: true`，渲染层据此只读；**远端文件按 64KB 分块流式读取，过程中经 `file-editor:progress` 实时回传进度**；只接受来自编辑器窗口的请求 |

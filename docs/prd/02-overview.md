@@ -69,7 +69,7 @@ Vessel/
         ├── game.html            # 游戏窗口（EmulatorJS + 自绘控制区）
         ├── update.html          # 自动更新窗口：应用内提示框 + 下载进度 / 取消 / 重启 + 更新日志
         ├── font-picker.html     # 字体选择子窗口（非模态，挂在设置窗口上）
-        ├── scripts/             # theme / i18n / ui / registry / tool-order / app / settings / game（游戏窗口）/ terminal（悬浮终端）/ terminal-files（内嵌面板宿主）/ file-manager（文件管理 UI）/ file-window（独立文件窗口）/ transfer-window（文件传输穿梭框）/ update（更新窗口：提示框 + 下载）/ font-picker-window（字体选择子窗口）
+        ├── scripts/             # theme / i18n / ui / registry / tool-order / app / file-drop（拖放本地文件路径提取）/ settings / game（游戏窗口）/ terminal（悬浮终端）/ terminal-files（内嵌面板宿主）/ file-manager（文件管理 UI）/ file-editor（内置编辑器）/ file-window（独立文件窗口）/ transfer-window（文件传输穿梭框）/ update（更新窗口：提示框 + 下载）/ font-picker-window（字体选择子窗口）
         │   ├── tools/           # 每个工具一个文件，注册进 ShipsToolRegistry
         │   └── settings/        # 设置分区，注册进 ShipsSettingsRegistry
         └── styles/              # constants.css（设计变量）+ tailwind.css（入口）

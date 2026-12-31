@@ -401,21 +401,27 @@ function registerFileEditorIpc(ipcMain) {
     };
   });
 
-  // 编辑器窗口内「打开文件」：拉起系统打开面板，把当前窗口切换到选中的本地文件。
-  ipcMain.handle(IPC.FILE_EDITOR_OPEN_LOCAL, async (event) => {
+  // 编辑器窗口内「打开文件」：无 path 时拉起系统打开面板；带 { path } 时直接打开指定本地文件
+  //（拖动文件到编辑器窗口用），都切换到选中的本地文件。
+  ipcMain.handle(IPC.FILE_EDITOR_OPEN_LOCAL, async (event, payload) => {
     const info = wm.getFileEditorInfoForWebContents(event.sender.id);
     if (!info) return { ok: false, error: 'forbidden' };
-    const win = BrowserWindow.fromWebContents(event.sender);
-    const options = { properties: ['openFile', 'showHiddenFiles'] };
-    if (info.local && info.path) options.defaultPath = path.dirname(info.path);
-    let picked;
-    try {
-      picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-    } catch (err) {
-      return { ok: false, error: err.message };
+    let filePath = String((payload && payload.path) || '').trim();
+    if (filePath) {
+      if (!path.isAbsolute(filePath)) return { ok: false, error: 'bad-path' };
+    } else {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = { properties: ['openFile', 'showHiddenFiles'] };
+      if (info.local && info.path) options.defaultPath = path.dirname(info.path);
+      let picked;
+      try {
+        picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+      if (!picked || picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true };
+      filePath = picked.filePaths[0];
     }
-    if (!picked || picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true };
-    const filePath = picked.filePaths[0];
     try {
       const stat = fs.statSync(filePath);
       if (!stat.isFile()) return { ok: false, error: 'not-a-file' };

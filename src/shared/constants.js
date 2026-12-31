@@ -159,6 +159,7 @@ const IPC = {
   // 内置文本编辑器窗口（由文件管理器打开，可多开，随文件管理器销毁而关闭）。
   FILE_EDITOR_OPEN: 'file-editor:open',
   FILE_EDITOR_NEW_LOCAL: 'file-editor:new-local',
+  // 无 payload / 无 path = 拉起系统打开面板；{ path } = 直接打开指定本地文件（拖放用）。
   FILE_EDITOR_OPEN_LOCAL: 'file-editor:open-local',
   FILE_EDITOR_INFO: 'file-editor:info',
   FILE_EDITOR_READ: 'file-editor:read',

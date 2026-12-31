@@ -2153,6 +2153,7 @@ function updateFileEditorTarget(id, next) {
   info.sessionId = info.local ? '' : String(payload.sessionId || '');
   info.path = String(payload.path || '');
   info.name = String(payload.name || '') || (info.local ? path.basename(info.path) : path.posix.basename(info.path));
+  info.target = info.local ? '' : String(payload.target || '');
   for (const win of fileEditorWindows) {
     if (!win.isDestroyed() && win.webContents.id === id) {
       win.__editorDirty = false;

@@ -149,6 +149,7 @@ const api = {
     download: (payload) => ipcRenderer.invoke(IPC.FILE_EDITOR_DOWNLOAD, payload),
     closeAll: () => ipcRenderer.invoke(IPC.FILE_EDITOR_CLOSE_ALL),
     openLocal: () => ipcRenderer.invoke(IPC.FILE_EDITOR_OPEN_LOCAL),
+    openPath: (filePath) => ipcRenderer.invoke(IPC.FILE_EDITOR_OPEN_LOCAL, { path: filePath }),
     setDirty: (dirty) => ipcRenderer.invoke(IPC.FILE_EDITOR_SET_DIRTY, { dirty }),
     getSettings: () => ipcRenderer.invoke(IPC.FILE_EDITOR_SETTINGS_GET),
     setSettings: (patch) => ipcRenderer.invoke(IPC.FILE_EDITOR_SETTINGS_SET, patch),

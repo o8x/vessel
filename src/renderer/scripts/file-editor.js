@@ -79,6 +79,7 @@
         openLocalFailed: '打开失败：{error}',
         openLocalTooLarge: '文件超过 128 MB，请在 VS Code 中打开',
         openLocalConfirm: '当前文件有未保存修改，确定放弃并打开其他文件？',
+        dropOpenHint: '松开以打开文件',
         preview: 'Markdown 预览',
         previewOn: '关闭预览',
         previewOff: '显示 Markdown 预览',
@@ -212,6 +213,7 @@
         openLocalFailed: 'Open failed: {error}',
         openLocalTooLarge: 'File is larger than 128 MB; open it in VS Code',
         openLocalConfirm: 'This file has unsaved changes. Discard them and open another file?',
+        dropOpenHint: 'Drop to open file',
         preview: 'Markdown preview',
         previewOn: 'Hide preview',
         previewOff: 'Show Markdown preview',
@@ -1781,16 +1783,8 @@
     });
   }
 
-  /* 打开本地文件：拉起系统打开面板，把当前窗口切换到该文件。 */
-  async function openLocalFile() {
-    if (!window.ships.fileEditor || typeof window.ships.fileEditor.openLocal !== 'function') return;
-    if (state.dirty && !window.confirm(i18n.t('editor.openLocalConfirm'))) return;
-    let result = null;
-    try {
-      result = await window.ships.fileEditor.openLocal();
-    } catch (err) {
-      result = { ok: false, error: err.message };
-    }
+  /* 切换到刚选定的本地文件：先清空当前编辑器实例，再按新路径重新加载。 */
+  async function applyOpenedLocalFile(result) {
     if (!result || result.canceled) return;
     if (!result.ok) {
       setStatus(
@@ -1831,6 +1825,33 @@
     closeRecovery();
     await loadFile();
     applyLocale();
+  }
+
+  /* 打开本地文件：拉起系统打开面板，把当前窗口切换到该文件。 */
+  async function openLocalFile() {
+    if (!window.ships.fileEditor || typeof window.ships.fileEditor.openLocal !== 'function') return;
+    if (state.dirty && !window.confirm(i18n.t('editor.openLocalConfirm'))) return;
+    let result = null;
+    try {
+      result = await window.ships.fileEditor.openLocal();
+    } catch (err) {
+      result = { ok: false, error: err.message };
+    }
+    await applyOpenedLocalFile(result);
+  }
+
+  /* 拖动本地文件到编辑器窗口：直接按路径打开并切换到该文件。 */
+  async function openDroppedLocalFile(filePath) {
+    if (!filePath) return;
+    if (!window.ships.fileEditor || typeof window.ships.fileEditor.openPath !== 'function') return;
+    if (state.dirty && !window.confirm(i18n.t('editor.openLocalConfirm'))) return;
+    let result = null;
+    try {
+      result = await window.ships.fileEditor.openPath(filePath);
+    } catch (err) {
+      result = { ok: false, error: err.message };
+    }
+    await applyOpenedLocalFile(result);
   }
 
   function docByteLength() {
@@ -3035,7 +3056,10 @@
     if (dom.findInput) dom.findInput.placeholder = state.find.hexMode ? '4D 48' : i18n.t('editor.findLabel');
   }
 
+  let dropOverlay = null;
+
   function applyLocale() {
+    if (dropOverlay) dropOverlay.textContent = i18n.t('editor.dropOpenHint');
     setIconButton(dom.open, Icons.folder, 'editor.openLocal');
     setIconButton(dom.save, Icons.save, 'editor.save');
     setIconButton(dom.saveAs, Icons.saveAs, 'editor.saveAs');
@@ -3470,6 +3494,41 @@
       if (event.target === dom.imageModal) closeImageExport();
     });
   }
+
+  /* 拖动本地文件到窗口任意位置：显示投放遮罩，松开后自动打开该文件。 */
+  dropOverlay = el('div', { class: 'editor-drop-overlay' }, i18n.t('editor.dropOpenHint'));
+  document.body.appendChild(dropOverlay);
+  const fileDrop = window.ShipsFileDrop;
+  let dropDepth = 0;
+  const setDropActive = (active) => document.body.classList.toggle('editor-drop-active', active);
+  document.addEventListener('dragenter', (event) => {
+    if (!fileDrop || !fileDrop.hasFiles(event)) return;
+    event.preventDefault();
+    dropDepth += 1;
+    setDropActive(true);
+  });
+  document.addEventListener('dragover', (event) => {
+    if (!fileDrop || !fileDrop.hasFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  document.addEventListener('dragleave', (event) => {
+    if (!fileDrop || !fileDrop.hasFiles(event)) return;
+    dropDepth = Math.max(0, dropDepth - 1);
+    if (!dropDepth) setDropActive(false);
+  });
+  document.addEventListener('drop', (event) => {
+    if (!fileDrop || !fileDrop.hasFiles(event)) return;
+    event.preventDefault();
+    dropDepth = 0;
+    setDropActive(false);
+    const paths = fileDrop.collectPaths(event.dataTransfer);
+    if (paths.length) void openDroppedLocalFile(paths[0]);
+  });
+  window.addEventListener('blur', () => {
+    dropDepth = 0;
+    setDropActive(false);
+  });
 
   window.addEventListener('keydown', (event) => {
     const mod = event.metaKey || event.ctrlKey;

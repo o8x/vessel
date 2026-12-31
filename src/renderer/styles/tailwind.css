@@ -2520,7 +2520,17 @@ body.file-window .fm-tree-row {
 .tool-body.color-layout {
   grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
 }
-/* Hash 工具：10 个结果行在宽主界面里两列排布。 */
+/* Hash 工具：单行输入 / 单行文件选择按钮；10 个结果行在宽主界面里两列排布。 */
+.hash-source .field,
+.hash-source > button {
+  border-radius: var(--radius-control);
+}
+.hash-drop-target .hash-source .field,
+.hash-drop-target .hash-source > button {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--color-control));
+  box-shadow: var(--focus-ring);
+}
 .section.hash-results-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4321,6 +4331,27 @@ body.editor-window {
   border: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+/* ---------------- 内置编辑器：拖动文件进来时的投放提示遮罩 ---------------- */
+.editor-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, rgba(255, 255, 255, 0.88));
+  color: var(--color-accent);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+body.editor-drop-active .editor-drop-overlay {
+  opacity: 1;
 }
 
 /* ---------------- 内置编辑器：恢复副本弹窗 ---------------- */

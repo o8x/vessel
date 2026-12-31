@@ -45,50 +45,24 @@
   let algorithmCache = null;
 
   function mount(container) {
-    const modeSegment = segmented(
-      [
-        { value: 'string', label: i18n.t('hash.modeString') },
-        { value: 'file', label: i18n.t('hash.modeFile') },
-      ],
-      'string',
-      (value) => {
-        stringPanel.classList.toggle('hidden', value !== 'string');
-        filePanel.classList.toggle('hidden', value !== 'file');
-        setHashes(null);
-        if (value === 'string') {
-          if (textarea.value) computeText();
-        } else {
-          chooseLabel.textContent = i18n.t('hash.chooseFile');
-          chooseHint.classList.add('hidden');
-          chooseBtn.removeAttribute('data-tip');
-          delete textarea.dataset.file;
-        }
-      }
-    );
-
-    // String panel
-    const textarea = el('textarea', {
-      class: 'field h-full w-full resize-none font-mono',
+    // String panel：单行文本框（支持直接拖入文件，自动切到文件模式并计算）。
+    const textInput = el('input', {
+      class: 'field h-[34px] py-0 font-mono',
+      type: 'text',
       spellcheck: 'false',
+      autocomplete: 'off',
       placeholder: i18n.t('hash.placeholder'),
     });
-    // 字符串 / 文件两种模式共用同一高度（--hash-source-height），切换时结果区不跳动。
-    const stringPanel = el('div', {
-      class: 'mb-card flex flex-col',
-      style: 'height: var(--hash-source-height)',
-    });
-    stringPanel.appendChild(textarea);
+    const stringPanel = el('div', { class: 'hash-source' });
+    stringPanel.appendChild(textInput);
 
-    // File panel：整块即按钮，提示 / 文件名在同一行居中；不再额外占一行。
-    const filePanel = el('div', {
-      class: 'mb-card hidden flex-col',
-      style: 'height: var(--hash-source-height)',
-    });
+    // File panel：单行文件选择按钮，与单行输入框等高。
+    const filePanel = el('div', { class: 'hash-source hidden' });
     const chooseLabel = el('span', { class: 'choose-label min-w-0 truncate' }, i18n.t('hash.chooseFile'));
     const chooseHint = el('span', { class: 'hidden shrink-0 text-[11px] text-fg-muted' }, i18n.t('hash.changeFile'));
     const chooseBtn = el('button', {
       class:
-        'flex h-full w-full items-center justify-center gap-2 rounded-control border border-dashed border-border bg-control px-3 text-[12px] text-fg transition-colors hover:border-accent-line hover:text-accent',
+        'flex h-[34px] w-full items-center justify-center gap-2 rounded-control border border-dashed border-border bg-control px-3 text-[12px] text-fg transition-colors hover:border-accent-line hover:text-accent',
       type: 'button',
     });
     chooseBtn.append(
@@ -97,6 +71,30 @@
       chooseHint
     );
     filePanel.appendChild(chooseBtn);
+
+    function applyMode(value, options) {
+      const keepFile = Boolean(options && options.keepFile);
+      modeSegment.set(value);
+      stringPanel.classList.toggle('hidden', value !== 'string');
+      filePanel.classList.toggle('hidden', value !== 'file');
+      setHashes(null);
+      if (value === 'string') {
+        if (textInput.value) computeText();
+      } else if (!keepFile) {
+        chooseLabel.textContent = i18n.t('hash.chooseFile');
+        chooseHint.classList.add('hidden');
+        chooseBtn.removeAttribute('data-tip');
+      }
+    }
+
+    const modeSegment = segmented(
+      [
+        { value: 'string', label: i18n.t('hash.modeString') },
+        { value: 'file', label: i18n.t('hash.modeFile') },
+      ],
+      'string',
+      (value) => applyMode(value)
+    );
 
     // 结果行：按主进程下发的算法清单生成（MD5 / SHA1 / SHA256 / SHA384 / SHA512 /
     // CRC32 / FNV-1a 32 / FNV-1a 64 / XXH64 / CityHash64）。
@@ -137,7 +135,7 @@
     }
 
     const computeText = debounce(async () => {
-      const text = textarea.value;
+      const text = textInput.value;
       if (!text) {
         setHashes(null);
         return;
@@ -149,25 +147,39 @@
       }
     }, 200);
 
-    async function chooseFile() {
-      const info = await window.ships.openFile();
-      if (!info) return;
-      textarea.dataset.file = info.path;
+    async function runFileHash(filePath, knownInfo) {
+      if (!filePath) return;
       chooseHint.classList.remove('hidden');
       chooseBtn.setAttribute('data-tip', i18n.t('hash.changeFile'));
       setHashes(null);
-      chooseLabel.textContent = `${info.name} · ${formatSize(info.size)} · ${i18n.t('hash.hashing')}`;
-      const result = await window.ships.hashFile(info.path);
+      const name =
+        (knownInfo && knownInfo.name) ||
+        String(filePath).split(/[\\/]/).pop() ||
+        String(filePath);
+      const size = knownInfo && Number.isFinite(knownInfo.size) ? formatSize(knownInfo.size) : '';
+      chooseLabel.textContent = `${name}${size ? ` · ${size}` : ''} · ${i18n.t('hash.hashing')}`;
+      let result = null;
+      try {
+        result = await window.ships.hashFile(filePath);
+      } catch (err) {
+        result = { ok: false, error: err.message };
+      }
       if (result && result.ok) {
         chooseLabel.textContent = `${result.info.name} · ${formatSize(result.info.size)}`;
         setHashes(result.hashes);
       } else {
-        chooseLabel.textContent = `${info.name} · ${i18n.t('hash.failed')}`;
+        chooseLabel.textContent = `${name} · ${i18n.t('hash.failed')}`;
         setHashes(null);
       }
     }
 
-    textarea.addEventListener('input', computeText);
+    async function chooseFile() {
+      const info = await window.ships.openFile();
+      if (!info) return;
+      await runFileHash(info.path, info);
+    }
+
+    textInput.addEventListener('input', computeText);
     chooseBtn.addEventListener('click', chooseFile);
 
     const modeSection = section();
@@ -176,6 +188,41 @@
     // 结果行在宽主界面里两列排布，减少纵向滚动。
     outSection.classList.add('hash-results-grid');
     container.append(modeSection, stringPanel, filePanel, outSection);
+
+    /* 拖入本地文件：切到「文件」模式并计算哈希（支持拖到输入框或结果区域）。 */
+    const fileDrop = window.ShipsFileDrop;
+    let dropDepth = 0;
+    const setDropActive = (active) => container.classList.toggle('hash-drop-target', active);
+    container.addEventListener('dragenter', (event) => {
+      if (!fileDrop || !fileDrop.hasFiles(event)) return;
+      event.preventDefault();
+      dropDepth += 1;
+      setDropActive(true);
+    });
+    container.addEventListener('dragover', (event) => {
+      if (!fileDrop || !fileDrop.hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    });
+    container.addEventListener('dragleave', (event) => {
+      if (!fileDrop || !fileDrop.hasFiles(event)) return;
+      dropDepth = Math.max(0, dropDepth - 1);
+      if (!dropDepth) setDropActive(false);
+    });
+    container.addEventListener('drop', (event) => {
+      if (!fileDrop || !fileDrop.hasFiles(event)) return;
+      event.preventDefault();
+      dropDepth = 0;
+      setDropActive(false);
+      const paths = fileDrop.collectPaths(event.dataTransfer);
+      if (!paths.length) return;
+      applyMode('file', { keepFile: true });
+      void runFileHash(paths[0]);
+    });
+    window.addEventListener('blur', () => {
+      dropDepth = 0;
+      setDropActive(false);
+    });
   }
 
   window.ShipsToolRegistry.register({ id: 'hash', icon: 'fingerprint', mount });
