@@ -22,8 +22,6 @@
         sectionSnippets: '常用片段',
         sectionExplain: '模式解释',
         patternPlaceholder: '例如 \\d{3}-\\d{4}',
-        flagsPlaceholder: 'gim',
-        flagsInvalid: '标志无效：仅支持 g i m s u y，且不能重复',
         patternInvalid: '正则无效：{message}',
         testPlaceholder: '粘贴待测试的文本…',
         matchCount: '共 {count} 处匹配',
@@ -36,8 +34,6 @@
         replaceHint: '$1 引用第 1 组捕获，$<name> 引用命名组，$& 引用整个匹配，$$ 表示字面量 $',
         previewEmpty: '（无内容）',
         copy: '复制',
-        copied: '已复制',
-        clear: '清空',
         snippetEmail: '邮箱',
         snippetUrl: 'URL',
         snippetIpv4: 'IPv4',
@@ -99,8 +95,6 @@
         sectionSnippets: 'Snippets',
         sectionExplain: 'Explanation',
         patternPlaceholder: 'e.g. \\d{3}-\\d{4}',
-        flagsPlaceholder: 'gim',
-        flagsInvalid: 'Invalid flags: only g i m s u y are allowed, without duplicates',
         patternInvalid: 'Invalid pattern: {message}',
         testPlaceholder: 'Paste the text to test…',
         matchCount: '{count} match(es)',
@@ -113,8 +107,6 @@
         replaceHint: '$1 refers to group 1, $<name> to a named group, $& to the whole match, $$ to a literal $',
         previewEmpty: '(empty)',
         copy: 'Copy',
-        copied: 'Copied',
-        clear: 'Clear',
         snippetEmail: 'Email',
         snippetUrl: 'URL',
         snippetIpv4: 'IPv4',
@@ -532,33 +524,10 @@
       autocomplete: 'off',
       placeholder: i18n.t('regex.patternPlaceholder'),
     });
-    const flagsInput = el('input', {
-      class: 'field font-mono text-[13px]',
-      type: 'text',
-      spellcheck: 'false',
-      autocomplete: 'off',
-      placeholder: i18n.t('regex.flagsPlaceholder'),
-    });
-    /* 错误提示紧贴各自输入框下方（红色小字），与进制转换工具的写法一致。 */
+    /* 错误提示紧贴表达式输入框下方（红色小字）。 */
     const patternError = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, '');
-    const flagsError = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, '');
 
-    const clearBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
-    clearBtn.append(el('span', { class: 'inline-flex' }, Icons.trash(13)));
-    clearBtn.append(el('span', {}, i18n.t('regex.clear')));
-
-    const patternRow = el('div', { class: 'flex flex-wrap items-end gap-2' });
-    const patternField = inputField(i18n.t('regex.sectionPattern'), patternInput);
-    const flagsField = inputField(i18n.t('regex.sectionFlags'), flagsInput);
-    patternField.classList.add('min-w-[220px]', 'flex-1');
-    flagsField.classList.add('w-[92px]', 'shrink-0');
-    patternField.appendChild(patternError);
-    flagsField.appendChild(flagsError);
-    patternRow.append(patternField, flagsField, clearBtn);
-
-    const patternSection = section();
-
-    /* ---------- 标志开关 ---------- */
+    /* ---------- 标志开关（位于原标志输入框位置） ---------- */
 
     const flagButtons = {};
     const flagRow = el('div', { class: 'flex flex-wrap gap-1.5' });
@@ -572,6 +541,16 @@
       flagButtons[key] = button;
       flagRow.appendChild(button);
     }
+
+    const patternRow = el('div', { class: 'flex flex-wrap items-end gap-2' });
+    const patternField = inputField(i18n.t('regex.sectionPattern'), patternInput);
+    const flagsField = inputField(i18n.t('regex.sectionFlags'), flagRow);
+    patternField.classList.add('min-w-[220px]', 'flex-1');
+    flagsField.classList.add('shrink-0');
+    patternField.appendChild(patternError);
+    patternRow.append(patternField, flagsField);
+
+    const patternSection = section();
 
     /* ---------- 测试文本 ---------- */
 
@@ -601,14 +580,11 @@
     const previewBox = el('div', {
       class: 'field max-h-[160px] overflow-y-auto whitespace-pre-wrap break-all font-mono text-[12px]',
     }, '');
-    const copyBtn = el('button', { class: 'btn shrink-0 px-2 py-1 text-[11px]', type: 'button' });
-    copyBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(13)));
-    copyBtn.append(el('span', {}, i18n.t('regex.copy')));
 
     const replaceRow = el('div', { class: 'flex flex-wrap items-end gap-2' });
     const replaceField = inputField(i18n.t('regex.sectionReplace'), replaceInput);
     replaceField.classList.add('min-w-[220px]', 'flex-1');
-    replaceRow.append(replaceField, copyBtn);
+    replaceRow.append(replaceField);
     const replaceSection = section();
     replaceSection.append(
       replaceRow,
@@ -632,7 +608,7 @@
       });
       snippetRow.appendChild(button);
     }
-    patternSection.append(patternRow, flagRow, snippetRow);
+    patternSection.append(patternRow, snippetRow);
 
     /* ---------- 模式解释 ---------- */
 
@@ -645,20 +621,20 @@
 
     /* ---------- 交互与渲染 ---------- */
 
+    let activeFlags = '';
+
     function syncFlagButtons() {
-      const parsed = sanitizeFlags(flagsInput.value);
       for (const key of FLAG_KEYS) {
-        flagButtons[key].classList.toggle('btn-accent', parsed.flags.indexOf(key) !== -1);
+        flagButtons[key].classList.toggle('btn-accent', activeFlags.indexOf(key) !== -1);
       }
     }
 
     function toggleFlag(key) {
-      const parsed = sanitizeFlags(flagsInput.value);
-      const set = parsed.flags.split('');
+      const set = activeFlags.split('');
       const at = set.indexOf(key);
       if (at === -1) set.push(key);
       else set.splice(at, 1);
-      flagsInput.value = FLAG_KEYS.filter((item) => set.indexOf(item) !== -1).join('');
+      activeFlags = FLAG_KEYS.filter((item) => set.indexOf(item) !== -1).join('');
       syncFlagButtons();
       update();
     }
@@ -732,10 +708,7 @@
     }
 
     function update() {
-      const parsed = sanitizeFlags(flagsInput.value);
-      setError(flagsInput, flagsError, parsed.invalid ? i18n.t('regex.flagsInvalid') : '');
-
-      const compiled = compilePattern(patternInput.value, parsed.flags);
+      const compiled = compilePattern(patternInput.value, activeFlags);
       setError(patternInput, patternError, compiled.error ? i18n.t('regex.patternInvalid', { message: compiled.error }) : '');
 
       renderExplain(patternInput.value);
@@ -759,37 +732,8 @@
     const scheduleUpdate = debounce(update, 180);
 
     patternInput.addEventListener('input', scheduleUpdate);
-    flagsInput.addEventListener('input', () => {
-      syncFlagButtons();
-      scheduleUpdate();
-    });
     testInput.addEventListener('input', scheduleUpdate);
     replaceInput.addEventListener('input', scheduleUpdate);
-
-    clearBtn.addEventListener('click', () => {
-      patternInput.value = '';
-      flagsInput.value = '';
-      testInput.value = '';
-      replaceInput.value = '';
-      syncFlagButtons();
-      update();
-    });
-
-    copyBtn.addEventListener('click', async () => {
-      const value = previewBox.textContent;
-      if (!value || value === i18n.t('regex.previewEmpty')) {
-        copyBtn.lastChild.textContent = i18n.t('regex.previewEmpty');
-        setTimeout(() => {
-          copyBtn.lastChild.textContent = i18n.t('regex.copy');
-        }, 1200);
-        return;
-      }
-      const ok = await copyText(value);
-      copyBtn.lastChild.textContent = ok ? i18n.t('regex.copied') : i18n.t('regex.previewEmpty');
-      setTimeout(() => {
-        copyBtn.lastChild.textContent = i18n.t('regex.copy');
-      }, 1200);
-    });
 
     // 800×550 主界面：表达式区横跨整行；下方左列测试文本与匹配结果，右列替换与模式解释。
     container.classList.add('tool-cols');
