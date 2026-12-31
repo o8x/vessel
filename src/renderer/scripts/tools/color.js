@@ -517,7 +517,7 @@
   function formatResultRow(labelText) {
     const colon = i18n.getLocale() === 'en' ? ': ' : '：';
     const root = el('div', {
-      class: 'flex h-[45px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
+      class: 'flex h-[42px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
     });
     const left = el('div', { class: 'flex min-w-0 flex-1 items-center gap-1.5' });
     left.append(
@@ -792,7 +792,7 @@
 
     function makeBadge(labelText, passed) {
       const card = el('div', {
-        class: 'flex h-[45px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
+        class: 'flex h-[42px] items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-0',
       });
       const status = el('span', { class: 'shrink-0 text-[11px] font-medium' },
         passed ? i18n.t('color.pass') : i18n.t('color.fail'));
