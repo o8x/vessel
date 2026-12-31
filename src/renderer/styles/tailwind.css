@@ -2566,9 +2566,9 @@ body.file-window .fm-tree-row {
 .tool-col.span-all {
   grid-column: 1 / -1;
 }
-/* 颜色工具：顶部输入行跨整行；下方左列对比度（320px）、右列格式换算（1fr）。 */
+/* 颜色工具：顶部输入行跨整行；下方左列格式换算（1fr）、右列对比度（320px）。 */
 .tool-body.color-layout {
-  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
 }
 /* Hash 工具：单行输入 / 单行文件选择按钮；10 个结果行在宽主界面里两列排布。 */
 .hash-source .field,

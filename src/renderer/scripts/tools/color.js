@@ -722,14 +722,15 @@
     const bgWrap = el('div', { class: 'min-w-0 flex-1' });
     fgWrap.appendChild(fgField);
     bgWrap.appendChild(bgField);
-    colorInputs.append(fgWrap, swapBtn, bgWrap);
+    /* 切换按钮放在前景 / 背景两输入框右侧，而不是中间。 */
+    colorInputs.append(fgWrap, bgWrap, swapBtn);
 
     const ratioValue = el('div', { class: 'result-value text-[18px]' }, '—');
     const ratioLabel = el('div', { class: 'text-[11px] text-fg-muted' }, i18n.t('color.ratio'));
     const ratioBox = el('div', { class: 'rounded-card border border-border bg-surface px-2.5 py-2' });
     ratioBox.append(ratioLabel, ratioValue);
 
-    const badgeBox = el('div', { class: 'flex flex-wrap gap-1.5' });
+    const badgeBox = el('div', { class: 'flex flex-col gap-1.5' });
 
     const recommendSwatch = el('div', {
       class: 'h-5 w-5 shrink-0 rounded-control border border-border',
@@ -739,7 +740,7 @@
     const recommendRow = el('div', { class: 'flex items-center gap-2' });
     recommendRow.append(recommendSwatch, recommendText);
 
-    const contrastGrid = el('div', { class: 'grid grid-cols-2 gap-2' });
+    const contrastGrid = el('div', { class: 'flex flex-col gap-2' });
     contrastGrid.append(ratioBox, badgeBox);
 
     const contrastSection = section(i18n.t('color.contrast'));
@@ -827,12 +828,14 @@
     }
 
     function makeBadge(labelText, passed) {
-      const badge = el('span', { class: 'chip' }, `${labelText} · ${passed ? i18n.t('color.pass') : i18n.t('color.fail')}`);
-      badge.style.color = passed ? 'var(--color-success)' : 'var(--color-danger)';
-      badge.style.borderColor = passed
-        ? 'color-mix(in srgb, var(--color-success) 45%, var(--color-border))'
-        : 'color-mix(in srgb, var(--color-danger) 45%, var(--color-border))';
-      return badge;
+      const card = el('div', {
+        class: 'flex items-center justify-between gap-2 rounded-card border border-border bg-surface px-2.5 py-1',
+      });
+      const status = el('span', { class: 'shrink-0 text-[11px] font-medium' },
+        passed ? i18n.t('color.pass') : i18n.t('color.fail'));
+      status.style.color = passed ? 'var(--color-success)' : 'var(--color-danger)';
+      card.append(el('span', { class: 'min-w-0 truncate text-[11px] text-fg-muted' }, labelText), status);
+      return card;
     }
 
     function renderContrast() {
@@ -883,6 +886,10 @@
       setFieldError(colorInput, colorHint, false);
       renderPreview(rgb);
       renderFormats(rgb);
+      // 顶部颜色自动同步为对比度检查的前景色。
+      const textValue = colorInput.value;
+      if (fgInput.value !== textValue) fgInput.value = textValue;
+      renderContrast();
     }
 
     /* ---------- 事件绑定 ---------- */
@@ -894,7 +901,14 @@
       colorInput.value = swatchPicker.value;
       updateColor();
     });
-    fgInput.addEventListener('input', renderContrast);
+    fgInput.addEventListener('input', () => {
+      if (parseColor(fgInput.value)) {
+        colorInput.value = fgInput.value;
+        updateColor();
+      } else {
+        renderContrast();
+      }
+    });
     bgInput.addEventListener('input', renderContrast);
 
     function bindCopyButton(button, baseLabel, formatter) {
@@ -938,12 +952,12 @@
     renderContrast();
 
     // 800×550 主界面：顶部色块 + 输入框 + 两个按钮占满整行；
-    // 下方左列对比度检查（320px），右列格式换算（1fr，一行一个结果框）。
+    // 下方左列格式换算（1fr，一行一个结果框），右列对比度检查（320px）。
     container.classList.add('tool-cols', 'color-layout');
     const leftCol = el('div', { class: 'tool-col' });
-    leftCol.appendChild(contrastSection);
+    leftCol.appendChild(formatsSection);
     const rightCol = el('div', { class: 'tool-col' });
-    rightCol.appendChild(formatsSection);
+    rightCol.appendChild(contrastSection);
     container.append(inputSection, leftCol, rightCol);
   }
 
