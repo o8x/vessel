@@ -10,7 +10,7 @@
   i18n.extend({
     zh: {
       tools: { regex: '正则测试' },
-      toolDesc: { regex: '实时匹配、捕获组、常用片段与模式解释' },
+      toolDesc: { regex: '实时匹配、捕获组与常用片段' },
       regex: {
         title: '正则测试',
         hint: '输入表达式与测试文本，实时查看匹配与捕获组。',
@@ -46,39 +46,11 @@
         flagS: '跨行：. 也匹配换行符',
         flagU: 'Unicode：按码点处理',
         flagY: '粘性：从上次结束位置继续匹配',
-        explain: {
-          digit: '数字：等价于 [0-9]',
-          digitUpper: '非数字：等价于 [^0-9]',
-          word: '单词字符：字母、数字或下划线',
-          wordUpper: '非单词字符',
-          space: '空白字符：空格、制表符、换行等',
-          spaceUpper: '非空白字符',
-          wordBoundary: '单词边界：位于单词字符与非单词字符之间',
-          notWordBoundary: '非单词边界',
-          control: '控制字符转义：\\n \\r \\t 等',
-          backref: '反向引用：引用前面已捕获的内容',
-          escape: '转义：把特殊字符按字面量匹配',
-          charSet: '字符组：匹配方括号中的任意一个字符',
-          namedGroup: '命名捕获组：可用 $<name> 引用',
-          nonCapture: '非捕获组：只分组，不产生捕获',
-          lookahead: '先行断言：要求后面出现，但不消耗字符',
-          negativeLookahead: '否定先行断言：要求后面不出现',
-          lookbehind: '后行断言：要求前面出现，但不消耗字符',
-          negativeLookbehind: '否定后行断言：要求前面不出现',
-          group: '捕获组：括号内内容可被 $1 引用',
-          anchorStart: '锚点 ^：行首或字符串开头',
-          anchorEnd: '锚点 $：行尾或字符串结尾',
-          alternation: '交替：| 分隔多个可选分支',
-          any: '任意字符：除换行符外的任意字符',
-          greedy: '贪婪量词：尽可能多地匹配',
-          lazy: '懒惰量词：尽可能少地匹配',
-          quantifier: '量词：{n,m} 指定重复次数范围',
-        },
       },
     },
     en: {
       tools: { regex: 'Regex tester' },
-      toolDesc: { regex: 'Live matches, capture groups, snippets and explanation' },
+      toolDesc: { regex: 'Live matches, capture groups and snippets' },
       regex: {
         title: 'Regex tester',
         hint: 'Enter a pattern and test text to see matches and groups live.',
@@ -114,34 +86,6 @@
         flagS: 'DotAll: . also matches newlines',
         flagU: 'Unicode: handle code points',
         flagY: 'Sticky: continue from the last end position',
-        explain: {
-          digit: 'Digit: equivalent to [0-9]',
-          digitUpper: 'Non-digit: equivalent to [^0-9]',
-          word: 'Word character: letter, digit or underscore',
-          wordUpper: 'Non-word character',
-          space: 'Whitespace: space, tab, newline, etc.',
-          spaceUpper: 'Non-whitespace character',
-          wordBoundary: 'Word boundary: between word and non-word characters',
-          notWordBoundary: 'Not a word boundary',
-          control: 'Control escape: \\n \\r \\t and friends',
-          backref: 'Backreference: reuses an earlier capture',
-          escape: 'Escape: matches a special character literally',
-          charSet: 'Character class: matches any one character in the brackets',
-          namedGroup: 'Named capture group: referenced via $<name>',
-          nonCapture: 'Non-capturing group: groups without capturing',
-          lookahead: 'Lookahead: must follow, but consumes nothing',
-          negativeLookahead: 'Negative lookahead: must not follow',
-          lookbehind: 'Lookbehind: must precede, but consumes nothing',
-          negativeLookbehind: 'Negative lookbehind: must not precede',
-          group: 'Capture group: referenced via $1',
-          anchorStart: 'Anchor ^: start of line or string',
-          anchorEnd: 'Anchor $: end of line or string',
-          alternation: 'Alternation: | separates optional branches',
-          any: 'Any character: anything but a newline',
-          greedy: 'Greedy quantifier: matches as much as possible',
-          lazy: 'Lazy quantifier: matches as little as possible',
-          quantifier: 'Quantifier: {n,m} sets a repetition range',
-        },
       },
     },
   });
@@ -281,118 +225,6 @@
     return result;
   }
 
-  /* 模式解释：启发式扫描常见构造，非完整语法解析。 */
-  function explainPattern(pattern) {
-    const src = String(pattern == null ? '' : pattern);
-    const found = [];
-    const add = (id, token) => found.push({ id, token });
-    let inClass = false;
-    for (let i = 0; i < src.length; i += 1) {
-      const ch = src[i];
-      if (ch === '\\') {
-        const next = src[i + 1];
-        i += 1;
-        if (next === undefined) continue;
-        if (next === 'd') add('digit', '\\d');
-        else if (next === 'D') add('digitUpper', '\\D');
-        else if (next === 'w') add('word', '\\w');
-        else if (next === 'W') add('wordUpper', '\\W');
-        else if (next === 's') add('space', '\\s');
-        else if (next === 'S') add('spaceUpper', '\\S');
-        else if (next === 'b') add('wordBoundary', '\\b');
-        else if (next === 'B') add('notWordBoundary', '\\B');
-        else if (next === 'n' || next === 'r' || next === 't' || next === 'f' || next === 'v' || next === '0') add('control', '\\' + next);
-        else if (next >= '1' && next <= '9') add('backref', '\\' + next);
-        else add('escape', '\\' + next);
-        continue;
-      }
-      if (inClass) {
-        if (ch === ']') inClass = false;
-        continue;
-      }
-      if (ch === '[') {
-        inClass = true;
-        add('charSet', '[]');
-        continue;
-      }
-      if (ch === '(') {
-        const rest = src.slice(i);
-        const named = /^\(\?<([^>]+)>/.exec(rest);
-        if (named) {
-          add('namedGroup', named[0]);
-          i += named[0].length - 1;
-          continue;
-        }
-        if (rest.indexOf('(?:') === 0) {
-          add('nonCapture', '(?:');
-          i += 2;
-          continue;
-        }
-        if (rest.indexOf('(?=') === 0) {
-          add('lookahead', '(?=');
-          i += 2;
-          continue;
-        }
-        if (rest.indexOf('(?!') === 0) {
-          add('negativeLookahead', '(?!');
-          i += 2;
-          continue;
-        }
-        if (rest.indexOf('(?<=') === 0) {
-          add('lookbehind', '(?<=');
-          i += 3;
-          continue;
-        }
-        if (rest.indexOf('(?<!') === 0) {
-          add('negativeLookbehind', '(?<!');
-          i += 3;
-          continue;
-        }
-        add('group', '(');
-        continue;
-      }
-      if (ch === '^') {
-        add('anchorStart', '^');
-        continue;
-      }
-      if (ch === '$') {
-        add('anchorEnd', '$');
-        continue;
-      }
-      if (ch === '|') {
-        add('alternation', '|');
-        continue;
-      }
-      if (ch === '.') {
-        add('any', '.');
-        continue;
-      }
-      if (ch === '*' || ch === '+' || ch === '?') {
-        if (src[i + 1] === '?') {
-          add('lazy', ch + '?');
-          i += 1;
-        } else {
-          add('greedy', ch);
-        }
-        continue;
-      }
-      if (ch === '{') {
-        const range = /^\{\d+(?:,\d*)?\}/.exec(src.slice(i));
-        if (range) {
-          if (src[i + range[0].length] === '?') {
-            add('lazy', range[0] + '?');
-            i += range[0].length;
-          } else {
-            add('quantifier', range[0]);
-          }
-          i += range[0].length - 1;
-          continue;
-        }
-      }
-    }
-    return found;
-  }
-
   /* ===================== 纯逻辑区结束 ===================== */
 
   /* 列表最多展示的匹配条数。 */
@@ -477,13 +309,6 @@
     }
     patternSection.append(patternRow, snippetRow);
 
-    /* ---------- 模式解释 ---------- */
-
-    const explainList = el('div', { class: 'regex-explain-list flex flex-col gap-1' });
-    const explainSection = section();
-    explainSection.classList.add('regex-explain');
-    explainSection.appendChild(explainList);
-
     /* ---------- 交互与渲染 ---------- */
 
     let activeFlags = '';
@@ -552,29 +377,9 @@
       });
     }
 
-    function renderExplain(pattern) {
-      explainList.innerHTML = '';
-      const found = explainPattern(pattern);
-      explainSection.classList.toggle('hidden', !found.length);
-      if (!found.length) return;
-      const grouped = new Map();
-      for (const item of found) {
-        if (!grouped.has(item.id)) grouped.set(item.id, []);
-        grouped.get(item.id).push(item.token);
-      }
-      for (const [id, tokens] of grouped) {
-        const row = el('div', { class: 'flex items-start gap-2' });
-        row.appendChild(el('span', { class: 'chip shrink-0 font-mono' }, tokens.join(' ')));
-        row.appendChild(el('span', { class: 'text-[11px] leading-snug text-fg-muted' }, i18n.t('regex.explain.' + id)));
-        explainList.appendChild(row);
-      }
-    }
-
     function update() {
       const compiled = compilePattern(patternInput.value, activeFlags);
       setError(patternInput, patternError, compiled.error ? i18n.t('regex.patternInvalid', { message: compiled.error }) : '');
-
-      renderExplain(patternInput.value);
 
       if (compiled.error) {
         countLabel.textContent = '';
@@ -593,12 +398,12 @@
     patternInput.addEventListener('input', scheduleUpdate);
     testInput.addEventListener('input', scheduleUpdate);
 
-    // 800×550 主界面：上方表达式 + 标志 + 常用片段，下方左列测试输入 + 模式解释，
+    // 800×550 主界面：上方表达式 + 标志 + 常用片段，下方左列测试输入，
     // 右列匹配列表；fill 占满剩余高度，整个工具页无外层滚动，仅匹配列表内部滚动。
     container.classList.add('regex-root');
     const columns = el('div', { class: 'regex-columns' });
     const leftCol = el('div', { class: 'tool-col min-h-0' });
-    leftCol.append(testSection, explainSection);
+    leftCol.appendChild(testSection);
     const rightCol = el('div', { class: 'tool-col min-h-0' });
     rightCol.appendChild(matchesSection);
     columns.append(leftCol, rightCol);

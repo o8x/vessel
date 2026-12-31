@@ -2465,14 +2465,7 @@ body.file-window .fm-tree-row {
   flex: 1 1 auto;
   min-height: 0;
 }
-.section.regex-explain {
-  flex: 0 0 auto;
-  min-height: 0;
-}
-.regex-explain-list {
-  max-height: 92px;
-  overflow-y: auto;
-}
+
 .json-tree {
   height: 180px;
   overflow: auto;
