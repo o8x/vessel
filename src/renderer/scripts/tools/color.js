@@ -17,6 +17,7 @@
         placeholder: '#3498db / rgb(52, 152, 219) / hsl(204, 70%, 53%)',
         hint: '支持 HEX、RGB(A)、HSL(A)、HSV(A) 输入，格式非法时下方会提示。',
         invalid: '无法识别的颜色格式',
+        random: '随机颜色',
         copyHex: '复制 HEX',
         copyRgb: '复制 RGB',
         copied: '已复制',
@@ -52,6 +53,7 @@
         placeholder: '#3498db / rgb(52, 152, 219) / hsl(204, 70%, 53%)',
         hint: 'Accepts HEX, RGB(A), HSL(A) and HSV(A); invalid values are flagged below.',
         invalid: 'Unrecognized color format',
+        random: 'Random color',
         copyHex: 'Copy HEX',
         copyRgb: 'Copy RGB',
         copied: 'Copied',
@@ -568,6 +570,25 @@
     };
   }
 
+  /* 随机颜色（优先使用系统密码学随机源） */
+  function randomColorHex() {
+    const bytes = new Uint8Array(3);
+    try {
+      if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        bytes[0] = Math.floor(Math.random() * 256);
+        bytes[1] = Math.floor(Math.random() * 256);
+        bytes[2] = Math.floor(Math.random() * 256);
+      }
+    } catch (err) {
+      bytes[0] = Math.floor(Math.random() * 256);
+      bytes[1] = Math.floor(Math.random() * 256);
+      bytes[2] = Math.floor(Math.random() * 256);
+    }
+    return formatHex({ r: bytes[0], g: bytes[1], b: bytes[2], a: 1 });
+  }
+
   /* 棋盘格背景（用内联样式实现，便于看清透明度） */
   const CHECKERBOARD_STYLE =
     'background-image: linear-gradient(45deg, #d9d9de 25%, transparent 25%),' +
@@ -593,8 +614,13 @@
     const colorField = inputField('', colorInput);
     colorField.appendChild(colorHint);
 
-    /* 顶部大按钮：与输入框等高（34px），固定宽度不随提示文案变窄。 */
+    /* 顶部三个大按钮：与输入框等高（34px），固定宽度不随提示文案变窄。 */
     const bigBtnClass = 'btn h-[34px] w-[96px] shrink-0 justify-center px-0 py-0 text-[12px]';
+    const randomBtn = el('button', { class: bigBtnClass, type: 'button' });
+    randomBtn.append(
+      el('span', { class: 'inline-flex' }, Icons.refresh(13)),
+      el('span', { class: 'min-w-0 truncate' }, i18n.t('color.random'))
+    );
     const copyHexBtn = el('button', { class: bigBtnClass, type: 'button' });
     copyHexBtn.append(
       el('span', { class: 'inline-flex' }, Icons.copy(13)),
@@ -606,7 +632,7 @@
       el('span', { class: 'min-w-0 truncate' }, i18n.t('color.copyRgb'))
     );
 
-    /* ---------- 预览色块 + 输入框 + 两个按钮（同一行占满整行） ---------- */
+    /* ---------- 预览色块 + 输入框 + 三个按钮（同一行占满整行） ---------- */
 
     const swatch = el('div', {
       class: 'color-swatch h-[34px] w-[34px] shrink-0 rounded-control border border-border',
@@ -625,7 +651,7 @@
     colorField.classList.add('min-w-0', 'flex-1');
 
     const previewRow = el('div', { class: 'flex w-full items-start gap-2' });
-    previewRow.append(swatch, colorField, copyHexBtn, copyRgbBtn);
+    previewRow.append(swatch, colorField, randomBtn, copyHexBtn, copyRgbBtn);
 
     const inputSection = section();
     inputSection.classList.add('span-all');
@@ -889,6 +915,11 @@
       });
     }
 
+    randomBtn.addEventListener('click', () => {
+      colorInput.value = randomColorHex();
+      updateColor();
+    });
+
     bindCopyButton(copyHexBtn, i18n.t('color.copyHex'), formatHex);
     bindCopyButton(copyRgbBtn, i18n.t('color.copyRgb'), formatRgb);
 
@@ -907,7 +938,7 @@
     updateColor();
     renderContrast();
 
-    // 800×550 主界面：顶部色块 + 输入框 + 两个按钮占满整行；
+    // 800×550 主界面：顶部色块 + 输入框 + 三个按钮占满整行；
     // 下方左列格式换算（1fr，一行一个结果框），右列对比度检查（320px）。
     container.classList.add('tool-cols', 'color-layout');
     const leftCol = el('div', { class: 'tool-col' });
