@@ -410,7 +410,9 @@
 /* 编码转换工具：右侧结果区可为文本编辑器或图像结果面板（二维码 / Data Matrix）。 */
 .encode-right-pane {
   position: relative;
+  height: 100%;
   min-width: 0;
+  min-height: 0;
 }
 .encode-result-editor.hidden,
 .encode-media.hidden,
@@ -2399,6 +2401,7 @@ body.file-window .fm-tree-row {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 #content.tool-fill > .tool-body {
   display: flex;
@@ -2554,6 +2557,7 @@ body.file-window .fm-tree-row {
   display: grid;
   flex: 1 1 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
   min-height: 0;
@@ -2668,6 +2672,8 @@ body.file-window .fm-tree-row {
      否则各分区按内容宽度收缩、输入框无法铺满。 */
   align-items: stretch;
   gap: var(--space-2);
+  min-height: 0;
+  overflow: hidden;
 }
 .encode-root > .section {
   gap: var(--space-2);
@@ -2676,8 +2682,9 @@ body.file-window .fm-tree-row {
 /* 文本处理注册 fill: true：第一个分区（两个并排输入框）吃满剩余高度，
    文本处理开关区固定在底部；整个页面无外层滚动条，仅输入框 / 编辑器内部滚动。 */
 #content.tool-fill .encode-root > .section:first-child {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 /* 工具标题区：固定在内容区上方，不随内容滚动；滚动后切换为紧凑的单行标题。 */

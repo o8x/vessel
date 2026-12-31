@@ -906,5 +906,5 @@
     };
   }
 
-  window.ShipsToolRegistry.register({ id: 'encode', icon: 'swap', mount, defaultCompactHeader: true, fill: true });
+  window.ShipsToolRegistry.register({ id: 'encode', icon: 'swap', mount, fill: true });
 })();

@@ -148,6 +148,8 @@
   }
 
   function onContentWheel(event) {
+    // fill 工具的内容区不滚动（overflow: hidden），滚轮不触发标题收起 / 页面滚动。
+    if (dom.content.classList.contains('tool-fill')) return;
     if (!event.deltaY || Math.abs(event.deltaY) < 0.5) return;
     if (nearestScroller(event.target) !== dom.content) return;
     if (dom.content.scrollTop > 0) return;
