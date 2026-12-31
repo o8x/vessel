@@ -407,50 +407,125 @@
 .segment.segment-even button {
   flex: 1 1 0;
 }
-/* 编码转换工具的二维码：白底、矢量 SVG；尺寸由内联 width/height 控制。 */
-.qr-box {
+/* 编码转换工具：右侧结果区可为文本编辑器或图像结果面板（二维码 / Data Matrix）。 */
+.encode-right-pane {
+  position: relative;
+  min-width: 0;
+}
+.encode-result-editor.hidden,
+.encode-media.hidden,
+.encode-media-pane.hidden {
+  display: none;
+}
+.encode-media {
+  height: var(--encode-box-height, 200px);
+  min-width: 0;
+}
+.encode-media-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+/* 图像上方选项区：紧凑换行排列。 */
+.encode-media-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 8px;
+  flex: 0 0 auto;
+}
+.encode-media-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.encode-media-option > span {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--color-fg-muted);
+  white-space: nowrap;
+}
+/* 「复制 / 下载」独立一行放在图像下方，与上方选项分开、按钮之间留出间距。 */
+.encode-media-actions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  padding: 8px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--color-border);
-  background: #ffffff;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
-.qr-box svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+.encode-media-options .select-trigger {
+  width: auto;
+  min-width: 34px;
+  height: 22px;
+  padding: 0 5px;
+  gap: 2px;
+  border-radius: var(--radius-control-sm);
+  font-size: 10px;
 }
-/* 二维码 / Data Matrix 参数区：与左侧 150px 图框对齐，控件高度收紧。 */
-.qr-params {
-  gap: 4px;
+.encode-media-options .select-trigger .select-chevron svg {
+  width: 11px;
+  height: 11px;
 }
-.qr-params .select-trigger {
-  height: 24px;
-  padding: 0 8px;
-  font-size: 11px;
-}
-.qr-params .segment {
+.encode-media-options .segment {
   padding: 1px;
+  border-radius: var(--radius-control-sm);
 }
-.qr-params .segment button {
-  padding: 2px 6px;
-  font-size: 11px;
-  line-height: 1.35;
+.encode-media-options .segment.segment-even {
+  width: auto;
 }
-.qr-params .btn {
-  height: 26px;
+.encode-media-options .segment button {
+  padding: 2px 5px;
+  font-size: 10px;
+  line-height: 1.3;
+}
+.encode-media-actions .btn {
+  height: 24px;
   padding: 0 10px;
   font-size: 11px;
   line-height: 1;
 }
+/* 图像预览区：白底居中，矢量 SVG 按比例铺满。 */
+.encode-media-preview {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  border-top: 1px solid var(--color-border);
+  background: #ffffff;
+  overflow: hidden;
+}
+.encode-media-image {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+.encode-media-image svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .qr-note {
-  margin-top: 0;
+  flex: 0 0 auto;
+  margin: 0;
   text-align: center;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--color-fg-muted);
 }
 .qr-note:empty {
@@ -2447,7 +2522,7 @@ body.file-window .fm-tree-row {
   min-width: 0;
 }
 .encode-pair .field {
-  height: var(--encode-box-height, 240px);
+  height: var(--encode-box-height, 200px);
   padding: 8px 10px;
   resize: none;
   overflow: auto;
@@ -2458,7 +2533,7 @@ body.file-window .fm-tree-row {
   position: relative;
 }
 .encode-result-editor .CodeMirror {
-  height: var(--encode-box-height, 240px);
+  height: var(--encode-box-height, 200px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -2541,7 +2616,7 @@ body.file-window .fm-tree-row {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-/* 编码转换：字段、二维码 / Data Matrix 分区及标题统一 8px 间距。 */
+/* 编码转换：字段、文本处理分区及标题统一 8px 间距。 */
 .encode-root {
   display: flex;
   flex-direction: column;

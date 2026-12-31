@@ -10,7 +10,7 @@
       toolDesc: { encode: '文本编解码转换、二维码 / Data Matrix、行处理、文本统计' },
       textTools: {
         section: '文本处理',
-        hint: '在左侧「字符串」框输入后，点击左侧输入框或用编解码分段开关选择方向与类型即可输出到右侧编辑器；行处理直接改写左侧文本。',
+        hint: '在左侧「字符串」框输入后，点击左侧输入框或用编解码分段开关选择方向与类型即可输出到右侧（二维码 / Data Matrix 以图像显示）；行处理直接改写左侧文本。',
         codec: '编解码',
         modeEncode: '编码',
         modeDecode: '解码',
@@ -18,6 +18,8 @@
         codecHex: '十六进制',
         codecUrl: 'URL',
         codecAscii: 'ASCII 十进制',
+        codecQr: '二维码',
+        codecDataMatrix: 'Data Matrix',
         lines: '行处理',
         lineDedupe: '去重',
         lineSortAsc: '升序',
@@ -62,7 +64,7 @@
       toolDesc: { encode: 'Text codecs, QR / Data Matrix, line tools, text statistics' },
       textTools: {
         section: 'Text tools',
-        hint: 'Type in the left “Text” box, then click the left input or pick direction and type with the codec segments to write the result to the editor on the right. Line tools rewrite the left text in place.',
+        hint: 'Type in the left “Text” box, then click the left input or pick direction and type with the codec segments to write the result to the right (QR Code / Data Matrix show as an image). Line tools rewrite the left text in place.',
         codec: 'Codec',
         modeEncode: 'Encode',
         modeDecode: 'Decode',
@@ -70,6 +72,8 @@
         codecHex: 'Hex',
         codecUrl: 'URL',
         codecAscii: 'ASCII decimal',
+        codecQr: 'QR Code',
+        codecDataMatrix: 'Data Matrix',
         lines: 'Lines',
         lineDedupe: 'Dedupe',
         lineSortAsc: 'Sort ↑',
@@ -260,9 +264,8 @@
     return 'encode-text';
   }
 
-  // 二维码：实时生成（矢量 SVG）。展示区固定 150×150；「尺寸」参数只决定导出 PNG 的边长。
+  // 二维码：实时生成（矢量 SVG）；「尺寸」参数只决定导出 PNG 的边长。
   const QR_ERROR_CORRECTION = 'M';
-  const QR_BOX_SIZE = 150;
 
   const DM_SQUARE_VERSIONS = [
     '10x10', '12x12', '14x14', '16x16', '18x18', '20x20', '22x22', '24x24', '26x26',
@@ -376,11 +379,25 @@
 
     let updateStats = () => {};
 
-    // 二维码区：左侧二维码，右侧可调参数（纠错等级 / 尺寸 / 边距）+ 复制 / 下载按钮。
-    // 数据源固定为左侧「字符串」框内容。
-    // 展示区固定 150×150（与参数无关，避免整行跳动）；size 只用于导出 PNG。
+    /* 右侧结果区两种形态：文本结果编辑器 / 图像结果面板（二维码、Data Matrix）。
+       图像面板与右侧文本框同高，选项在图像上方，图像占下方剩余区域。 */
+    const mediaHost = el('div', { class: 'encode-media hidden' });
+    const rightPane = el('div', { class: 'encode-right-pane' });
+    rightPane.append(resultHost, mediaHost);
+    let qrPane = null;
+    let dmPane = null;
+
+    function showMedia(kind) {
+      const isImage = kind === 'qrcode' || kind === 'datamatrix';
+      mediaHost.classList.toggle('hidden', !isImage);
+      resultHost.classList.toggle('hidden', isImage);
+      if (qrPane) qrPane.classList.toggle('hidden', kind !== 'qrcode');
+      if (dmPane) dmPane.classList.toggle('hidden', kind !== 'datamatrix');
+    }
+
+    // 二维码：选项在上方、图像在下方。数据源固定为左侧「字符串」框内容。
     const params = { ec: QR_ERROR_CORRECTION, size: 1024, version: 0, margin: 1 };
-    const qrBox = el('div', { class: 'qr-box', style: `width:${QR_BOX_SIZE}px;height:${QR_BOX_SIZE}px` });
+    const qrBox = el('div', { class: 'encode-media-image' });
     const qrNote = el('div', { class: 'qr-note' }, '');
     const qrCopyBtn = el('button', { class: 'btn shrink-0', type: 'button' });
     qrCopyBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(14)), el('span', {}, i18n.t('encode.qrCopy')));
@@ -396,8 +413,8 @@
     let qrText = '';
 
     function paramRow(label, control) {
-      const row = el('div', { class: 'flex items-center justify-between gap-2' });
-      row.appendChild(el('span', { class: 'shrink-0 text-[11px] text-fg-muted' }, label));
+      const row = el('div', { class: 'encode-media-option' });
+      row.appendChild(el('span', {}, label));
       row.appendChild(control);
       return row;
     }
@@ -409,9 +426,9 @@
         params.ec = value;
         renderQr(qrText);
       },
-      { className: 'segment-compact segment-even' }
+      { className: 'segment-compact' }
     );
-    // 「尺寸」= 导出（复制 / 下载）PNG 的边长；展示始终 150×150，故无需重绘。
+    // 「尺寸」= 导出（复制 / 下载）PNG 的边长；预览自适应可用区域，故无需重绘。
     const sizeControl = createSelect({
       options: [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` })),
       value: params.size,
@@ -446,16 +463,19 @@
       },
     });
 
-    const qrActions = el('div', { class: 'flex items-center gap-2' });
+    const qrActions = el('div', { class: 'encode-media-actions' });
     qrActions.append(qrCopyBtn, qrDownloadBtn);
-    const qrParams = el('div', { class: 'qr-params flex min-w-0 flex-1 flex-col' });
+    const qrParams = el('div', { class: 'encode-media-options' });
     qrParams.append(
       paramRow(i18n.t('encode.qrEc'), ecControl.root),
       paramRow(i18n.t('encode.qrSize'), sizeControl.el),
       paramRow(i18n.t('encode.qrVersion'), versionControl.el),
-      paramRow(i18n.t('encode.qrMargin'), marginControl.el),
-      qrActions
+      paramRow(i18n.t('encode.qrMargin'), marginControl.el)
     );
+    const qrPreview = el('div', { class: 'encode-media-preview' });
+    qrPreview.append(qrBox, qrNote);
+    qrPane = el('div', { class: 'encode-media-pane hidden' });
+    qrPane.append(qrParams, qrPreview, qrActions);
 
     function renderQr(text) {
       qrText = text;
@@ -478,6 +498,8 @@
         qr.make();
         qrBox.innerHTML = qr.createSvgTag({ scalable: true, cellSize: 1, margin: params.margin });
         currentQrSvg = qrBox.querySelector('svg');
+        // 二维码库默认左上对齐（xMinYMin），预览区比图像宽时改回居中。
+        if (currentQrSvg) currentQrSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         qrCopyBtn.disabled = false;
         qrDownloadBtn.disabled = false;
       } catch (err) {
@@ -527,12 +549,11 @@
 
     const body = section();
     const pair = el('div', { class: 'encode-pair' });
-    pair.append(textInput, resultHost);
+    pair.append(textInput, rightPane);
     body.appendChild(pair);
     textInput.addEventListener('input', () => {
       setInputInvalid(false);
-      renderQr(textInput.value);
-      renderDm(textInput.value);
+      renderActiveMedia(textInput.value);
       updateStats();
     });
     // 点击左侧输入框也按当前编解码开关执行一次转换。
@@ -550,18 +571,30 @@
       if (next === current) return;
       textInput.value = next;
       setInputInvalid(false);
-      renderQr(next);
-      renderDm(next);
+      renderActiveMedia(next);
       updateStats();
     }
 
-    // 编解码分段开关：方向（编码 / 解码）+ 类型（Base64 / 十六进制 / URL / ASCII 十进制）。
+    // 编解码分段开关：方向（编码 / 解码）+ 类型（编码含 Base64 / URL / 十六进制 / ASCII 十进制 / 二维码 / Data Matrix）。
     let codecMode = 'encode';
     let codecKind = 'base64';
+
+    function renderActiveMedia(text) {
+      if (codecMode !== 'encode') return;
+      if (codecKind === 'qrcode') renderQr(text);
+      else if (codecKind === 'datamatrix') renderDm(text);
+    }
 
     function runCodec() {
       const source = textInput.value;
       const isEncode = codecMode === 'encode';
+      if (isEncode && (codecKind === 'qrcode' || codecKind === 'datamatrix')) {
+        setInputInvalid(false);
+        showMedia(codecKind);
+        renderActiveMedia(source);
+        return;
+      }
+      showMedia('');
       let output;
       let mode;
       try {
@@ -626,6 +659,22 @@
       const clearLineSelection = () => {
         if (lineControl) lineControl.set('');
       };
+      const CODEC_TYPES = [
+        { value: 'base64', labelKey: 'textTools.codecBase64' },
+        { value: 'url', labelKey: 'textTools.codecUrl' },
+        { value: 'hex', labelKey: 'textTools.codecHex' },
+        { value: 'ascii', labelKey: 'textTools.codecAscii' },
+      ];
+      const ENCODE_MEDIA_TYPES = [
+        { value: 'qrcode', labelKey: 'textTools.codecQr' },
+        { value: 'datamatrix', labelKey: 'textTools.codecDataMatrix' },
+      ];
+      const isMediaKind = (value) => value === 'qrcode' || value === 'datamatrix';
+      const codecTypeOptions = (mode) => {
+        const list = mode === 'encode' ? CODEC_TYPES.concat(ENCODE_MEDIA_TYPES) : CODEC_TYPES;
+        return list.map((item) => ({ value: item.value, label: i18n.t(item.labelKey) }));
+      };
+      let codecKindControl = null;
       const codecModeControl = segmented(
         [
           { value: 'encode', label: i18n.t('textTools.modeEncode') },
@@ -634,17 +683,18 @@
         codecMode,
         (value) => {
           codecMode = value;
+          // 解码模式只保留文本编解码类型；从二维码 / Data Matrix 切过来时回到 Base64。
+          if (codecMode === 'decode' && isMediaKind(codecKind)) codecKind = 'base64';
+          if (codecKindControl) {
+            codecKindControl.setOptions(codecTypeOptions(codecMode));
+            codecKindControl.set(codecKind);
+          }
           clearLineSelection();
           runCodec();
         }
       );
-      const codecKindControl = segmented(
-        [
-          { value: 'base64', label: i18n.t('textTools.codecBase64') },
-          { value: 'url', label: i18n.t('textTools.codecUrl') },
-          { value: 'hex', label: i18n.t('textTools.codecHex') },
-          { value: 'ascii', label: i18n.t('textTools.codecAscii') },
-        ],
+      codecKindControl = segmented(
+        codecTypeOptions('encode'),
         codecKind,
         (value) => {
           codecKind = value;
@@ -698,15 +748,9 @@
       updateStats();
     }
 
-    // 底部：左=二维码，右=参数（纠错 / 尺寸 / 边距）+「复制 / 下载到本地」按钮。
-    const qrWrap = el('div', { class: 'flex items-start gap-3' });
-    qrWrap.append(qrBox, qrParams);
-    const qrSection = section(i18n.t('encode.qrCode'));
-    qrSection.append(qrWrap, qrNote);
-
-    // Data Matrix 区：与二维码相同的左图右参数布局，参数为形状 / 尺寸 / 版本 / 边框。
+    // Data Matrix：与二维码相同的「选项在上方、图像在下方」面板，参数为形状 / 尺寸 / 版本 / 边框。
     const dmParams = { format: 'square', size: 1024, version: '', margin: 1 };
-    const dmBox = el('div', { class: 'qr-box', style: `width:${QR_BOX_SIZE}px;height:${QR_BOX_SIZE}px` });
+    const dmBox = el('div', { class: 'encode-media-image' });
     const dmNote = el('div', { class: 'qr-note' }, '');
     const dmCopyBtn = el('button', { class: 'btn shrink-0', type: 'button' });
     dmCopyBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(14)), el('span', {}, i18n.t('encode.qrCopy')));
@@ -734,7 +778,7 @@
         dmVersionControl.setValue('');
         renderDm(dmText);
       },
-      { className: 'segment-compact segment-even' }
+      { className: 'segment-compact' }
     );
 
     const dmSizeControl = createSelect({
@@ -769,16 +813,20 @@
       },
     });
 
-    const dmActions = el('div', { class: 'flex items-center gap-2' });
+    const dmActions = el('div', { class: 'encode-media-actions' });
     dmActions.append(dmCopyBtn, dmDownloadBtn);
-    const dmParamsBox = el('div', { class: 'qr-params flex min-w-0 flex-1 flex-col' });
+    const dmParamsBox = el('div', { class: 'encode-media-options' });
     dmParamsBox.append(
       paramRow(i18n.t('encode.dmFormat'), dmFormatControl.root),
       paramRow(i18n.t('encode.qrSize'), dmSizeControl.el),
       paramRow(i18n.t('encode.qrVersion'), dmVersionControl.el),
-      paramRow(i18n.t('encode.qrMargin'), dmMarginControl.el),
-      dmActions
+      paramRow(i18n.t('encode.qrMargin'), dmMarginControl.el)
     );
+    const dmPreview = el('div', { class: 'encode-media-preview' });
+    dmPreview.append(dmBox, dmNote);
+    dmPane = el('div', { class: 'encode-media-pane hidden' });
+    dmPane.append(dmParamsBox, dmPreview, dmActions);
+    mediaHost.append(qrPane, dmPane);
 
     function renderDm(text) {
       dmText = text;
@@ -849,14 +897,8 @@
     dmCopyBtn.addEventListener('click', copyDm);
     dmDownloadBtn.addEventListener('click', downloadDm);
 
-    const dmWrap = el('div', { class: 'flex items-start gap-3' });
-    dmWrap.append(dmBox, dmParamsBox);
-    const dmSection = section(i18n.t('encode.dataMatrix'));
-    dmSection.append(dmWrap, dmNote);
-
-    container.append(body, textToolsSection, qrSection, dmSection);
-    renderQr('');
-    renderDm('');
+    container.append(body, textToolsSection);
+    showMedia('');
 
     return () => {
       clearTimeout(qrCopiedTimer);
