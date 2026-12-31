@@ -571,7 +571,7 @@
     /* ---------- 替换 ---------- */
 
     const replaceInput = el('input', {
-      class: 'field font-mono text-[13px]',
+      class: 'field min-w-0 flex-1 font-mono text-[13px]',
       type: 'text',
       spellcheck: 'false',
       autocomplete: 'off',
@@ -581,9 +581,13 @@
       class: 'field max-h-[160px] overflow-y-auto whitespace-pre-wrap break-all font-mono text-[12px]',
     }, '');
 
-    const replaceRow = el('div', { class: 'flex flex-wrap items-end gap-2' });
-    const replaceField = inputField(i18n.t('regex.sectionReplace'), replaceInput);
-    replaceField.classList.add('min-w-[220px]', 'flex-1');
+    const replaceRow = el('div', { class: 'flex flex-wrap items-center gap-2' });
+    /* 替换 label 与输入框同一行（左侧），不单独占上方一行。 */
+    const replaceField = el('label', { class: 'flex min-w-[220px] flex-1 items-center gap-2' });
+    replaceField.append(
+      el('span', { class: 'tool-label mb-0 shrink-0' }, i18n.t('regex.sectionReplace')),
+      replaceInput
+    );
     replaceRow.append(replaceField);
     const replaceSection = section();
     replaceSection.append(
