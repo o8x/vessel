@@ -13,7 +13,7 @@
       tools: { ids: 'ID 与密码' },
       toolDesc: { ids: '生成 UUID v4 / v7、ULID、随机字符串与随机密码，并管理 2FA 动态验证码' },
       ids: {
-        type: '生成类型',
+        type: '生成选项',
         twofaSection: '2FA 验证码',
         twofaHint: '粘贴 otpauth:// 链接或 Base32 密钥即可添加，验证码每 30 秒自动刷新。',
         typeUuid4: 'UUID v4',
@@ -22,9 +22,6 @@
         typeRandom: '随机字符串',
         typePassword: '密码',
         hint: '随机数来自系统密码学随机源（CSPRNG），可用于密钥、令牌与密码。',
-        options: '生成选项',
-        count: '数量',
-        countHint: '一次生成 1 - 100 个',
         length: '长度',
         lengthHintRandom: '4 - 64 位',
         lengthHintPassword: '8 - 64 位',
@@ -54,7 +51,7 @@
       tools: { ids: 'IDs & passwords' },
       toolDesc: { ids: 'Generate UUID v4 / v7, ULID, random strings and passwords, plus 2FA codes' },
       ids: {
-        type: 'Generator',
+        type: 'Options',
         twofaSection: '2FA codes',
         twofaHint: 'Paste an otpauth:// link or Base32 secret to add an account; codes refresh every 30 seconds.',
         typeUuid4: 'UUID v4',
@@ -63,9 +60,6 @@
         typeRandom: 'Random string',
         typePassword: 'Password',
         hint: 'Randomness comes from the system CSPRNG; safe for keys, tokens and passwords.',
-        options: 'Options',
-        count: 'Count',
-        countHint: 'Generate 1 - 100 at a time',
         length: 'Length',
         lengthHintRandom: '4 - 64 chars',
         lengthHintPassword: '8 - 64 chars',
@@ -366,7 +360,6 @@
   function mount(container) {
     const state = {
       type: 'uuid4',
-      count: 5,
       length: 16,
       alphabet: 'alnum',
       lower: true,
@@ -400,24 +393,6 @@
       el('div', { class: 'mb-2 text-[11px] text-fg-muted' }, i18n.t('ids.hint')),
       typeSegment.root
     );
-
-    /* ---- 数量 ---- */
-    const countInput = el('input', {
-      class: 'field font-mono',
-      type: 'number',
-      min: '1',
-      max: '100',
-      step: '1',
-      spellcheck: 'false',
-    });
-    countInput.value = String(state.count);
-    const countField = inputField(i18n.t('ids.count'), countInput);
-    countField.appendChild(el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, i18n.t('ids.countHint')));
-    countInput.addEventListener('change', () => {
-      state.count = IDGEN.clamp(countInput.value, 1, 100, 5);
-      countInput.value = String(state.count);
-      generate();
-    });
 
     /* ---- 长度 ---- */
     const lengthInput = el('input', {
@@ -479,7 +454,7 @@
       generate();
     });
 
-    const classBlock = el('div', { class: 'mt-2' });
+    const classBlock = el('div', {});
     const classRow = el('div', { class: 'flex flex-wrap items-center gap-1.5' });
     classRow.append(
       classChip('lower', 'ids.classLower'),
@@ -490,12 +465,9 @@
     );
     classBlock.append(el('div', { class: 'tool-label' }, i18n.t('ids.classes')), classRow);
 
-    /* ---- 选项区 ---- */
-    const optionSection = section(i18n.t('ids.options'));
-    const optionGrid = el('div', { class: 'grid grid-cols-2 gap-2' });
-    optionGrid.append(countField, lengthField);
-    alphabetField.classList.add('mt-2');
-    optionSection.append(optionGrid, alphabetField, classBlock);
+    /* ---- 选项区（无独立小标题，归入「生成选项」模块） ---- */
+    const optionSection = section();
+    optionSection.append(lengthField, alphabetField, classBlock);
 
     /* ---- 结果区 ---- */
     const resultList = el('div', { class: 'flex flex-col gap-1.5' });
@@ -546,7 +518,7 @@
 
     function generate() {
       state.values = IDGEN.generate(state.type, {
-        count: state.count,
+        count: 3,
         length: state.length,
         alphabet: state.alphabet,
         lower: state.lower,
@@ -565,6 +537,7 @@
       lengthField.classList.toggle('hidden', !isRandom && !isPassword);
       alphabetField.classList.toggle('hidden', !isRandom);
       classBlock.classList.toggle('hidden', !isPassword);
+      optionSection.classList.toggle('hidden', !isRandom && !isPassword);
       if (isRandom) {
         lengthInput.min = '4';
         lengthHint.textContent = i18n.t('ids.lengthHintRandom');
@@ -582,8 +555,8 @@
       }
     }
 
-    /* ---- 2FA 验证码（原独立工具并入本工具，独立占据左列） ---- */
-    const twofaSection = section();
+    /* ---- 2FA 验证码（原独立工具并入本工具，独立占据左列，带小标题） ---- */
+    const twofaSection = section(i18n.t('ids.twofaSection'));
     let disposeTwofa = null;
     if (window.ShipsTwofaTool && typeof window.ShipsTwofaTool.mount === 'function') {
       disposeTwofa = window.ShipsTwofaTool.mount(twofaSection);
