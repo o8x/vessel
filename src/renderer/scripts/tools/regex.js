@@ -10,10 +10,10 @@
   i18n.extend({
     zh: {
       tools: { regex: '正则测试' },
-      toolDesc: { regex: '实时匹配、捕获组、替换预览、常用片段与模式解释' },
+      toolDesc: { regex: '实时匹配、捕获组、常用片段与模式解释' },
       regex: {
         title: '正则测试',
-        hint: '输入表达式与测试文本，实时查看匹配、捕获组与替换结果。',
+        hint: '输入表达式与测试文本，实时查看匹配与捕获组。',
         sectionPattern: '正则表达式',
         sectionFlags: '标志',
         sectionTest: '测试文本',
@@ -30,9 +30,6 @@
         matchIndex: '第 {index} 处',
         matchPosition: '行 {line} 列 {column}',
         groupLabel: '捕获组',
-        replacePlaceholder: '替换为…（支持 $1 $2 $<name>）',
-        replaceHint: '$1 引用第 1 组捕获，$<name> 引用命名组，$& 引用整个匹配，$$ 表示字面量 $',
-        previewEmpty: '（无内容）',
         copy: '复制',
         snippetEmail: '邮箱',
         snippetUrl: 'URL',
@@ -83,10 +80,10 @@
     },
     en: {
       tools: { regex: 'Regex tester' },
-      toolDesc: { regex: 'Live matches, capture groups, replace preview, snippets and explanation' },
+      toolDesc: { regex: 'Live matches, capture groups, snippets and explanation' },
       regex: {
         title: 'Regex tester',
-        hint: 'Enter a pattern and test text to see matches, groups and replacement live.',
+        hint: 'Enter a pattern and test text to see matches and groups live.',
         sectionPattern: 'Pattern',
         sectionFlags: 'Flags',
         sectionTest: 'Test text',
@@ -103,9 +100,6 @@
         matchIndex: 'Match {index}',
         matchPosition: 'line {line}, col {column}',
         groupLabel: 'Groups',
-        replacePlaceholder: 'Replace with… ($1 $2 $<name> supported)',
-        replaceHint: '$1 refers to group 1, $<name> to a named group, $& to the whole match, $$ to a literal $',
-        previewEmpty: '(empty)',
         copy: 'Copy',
         snippetEmail: 'Email',
         snippetUrl: 'URL',
@@ -246,112 +240,6 @@
     return chars.slice(0, limit).join('') + '…';
   }
 
-  /* 取捕获组文本（未参与匹配的组视为空串）。 */
-  function groupValue(match, index) {
-    const value = match[index];
-    return value === undefined ? '' : String(value);
-  }
-
-  /* 展开替换模板，语义与原生 String.replace 一致：
-     $$ $& $` $' $<name> $1…$99（$0 与越界编号按字面量处理）。 */
-  function expandReplacement(template, match, source) {
-    const text = String(template == null ? '' : template);
-    const origin = String(source == null ? '' : source);
-    const groupCount = match.length - 1;
-    let out = '';
-    for (let i = 0; i < text.length; i += 1) {
-      const ch = text[i];
-      if (ch !== '$') {
-        out += ch;
-        continue;
-      }
-      const next = text[i + 1];
-      if (next === undefined) {
-        out += '$';
-        continue;
-      }
-      if (next === '$') {
-        out += '$';
-        i += 1;
-        continue;
-      }
-      if (next === '&') {
-        out += match[0];
-        i += 1;
-        continue;
-      }
-      if (next === '`') {
-        out += origin.slice(0, match.index);
-        i += 1;
-        continue;
-      }
-      if (next === "'") {
-        out += origin.slice(match.index + match[0].length);
-        i += 1;
-        continue;
-      }
-      if (next === '<') {
-        const close = text.indexOf('>', i + 2);
-        if (close > 0) {
-          const name = text.slice(i + 2, close);
-          const groups = match.groups || {};
-          if (Object.prototype.hasOwnProperty.call(groups, name)) {
-            const value = groups[name];
-            out += value === undefined ? '' : String(value);
-          } else {
-            /* 没有该命名组：原样保留 $<name>。 */
-            out += text.slice(i, close + 1);
-          }
-          i = close;
-          continue;
-        }
-        out += '$';
-        continue;
-      }
-      if (next >= '0' && next <= '9') {
-        const second = text[i + 2];
-        if (second >= '0' && second <= '9') {
-          const number = parseInt(next + second, 10);
-          if (number !== 0 && number <= groupCount) {
-            out += groupValue(match, number);
-            i += 2;
-            continue;
-          }
-          /* 两位数越界（含 $00）：退回按单个数字处理。 */
-        }
-        const number = parseInt(next, 10);
-        if (number !== 0 && number <= groupCount) {
-          out += groupValue(match, number);
-          i += 1;
-          continue;
-        }
-        out += '$' + next;
-        continue;
-      }
-      out += '$';
-    }
-    return out;
-  }
-
-  /* 替换预览：是否全局替换取决于表达式自身的 g 标志。 */
-  function replacePreview(text, regex, template) {
-    const src = String(text == null ? '' : text);
-    if (!regex) return '';
-    return src.replace(regex, function replacer() {
-      const args = Array.prototype.slice.call(arguments);
-      let groups = null;
-      const last = args[args.length - 1];
-      if (last && typeof last === 'object') groups = args.pop();
-      const whole = args.pop();
-      const offset = args.pop();
-      const match = args.slice();
-      match.index = offset;
-      match.input = whole;
-      if (groups) match.groups = groups;
-      return expandReplacement(String(template == null ? '' : template), match, src);
-    });
-  }
-
   /* 收集匹配：始终全局扫描（列表展示全部匹配），零长度匹配必须推进游标。 */
   function collectMatches(regex, text, options) {
     const opts = options || {};
@@ -360,7 +248,7 @@
     const src = String(text == null ? '' : text);
     const result = { total: 0, items: [], truncated: false };
     if (!regex) return result;
-    /* 扫描时强制开启 g 并去掉 y（粘性只影响替换预览），否则无法列出全部匹配。 */
+    /* 扫描时强制开启 g 并去掉 y，否则无法列出全部匹配。 */
     let flags = String(regex.flags || '');
     if (flags.indexOf('g') === -1) flags += 'g';
     flags = flags.replace(/y/g, '');
@@ -554,49 +442,26 @@
 
     const patternSection = section();
 
-    /* ---------- 测试文本 ---------- */
+    /* ---------- 测试文本（左列） ---------- */
 
     const testInput = el('textarea', {
-      class: 'field h-[180px] w-full resize-none font-mono text-[12px]',
+      class: 'field min-h-0 w-full flex-1 resize-none font-mono text-[12px]',
       spellcheck: 'false',
       placeholder: i18n.t('regex.testPlaceholder'),
     });
     const testSection = section();
+    testSection.classList.add('regex-input');
     testSection.appendChild(testInput);
 
-    /* ---------- 匹配结果（紧跟在测试文本下方，不单独占标题） ---------- */
+    /* ---------- 匹配结果（右列，内部滚动） ---------- */
 
     const countLabel = el('div', { class: 'text-[11px] text-fg-muted' }, '');
-    const matchList = el('div', { class: 'flex max-h-[240px] flex-col gap-1.5 overflow-y-auto pr-1' });
-    testSection.append(countLabel, matchList);
-
-    /* ---------- 替换 ---------- */
-
-    const replaceInput = el('input', {
-      class: 'field min-w-0 flex-1 font-mono text-[13px]',
-      type: 'text',
-      spellcheck: 'false',
-      autocomplete: 'off',
-      placeholder: i18n.t('regex.replacePlaceholder'),
+    const matchList = el('div', {
+      class: 'regex-match-list flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1',
     });
-    const previewBox = el('div', {
-      class: 'field max-h-[160px] overflow-y-auto whitespace-pre-wrap break-all font-mono text-[12px]',
-    }, '');
-
-    const replaceRow = el('div', { class: 'flex flex-wrap items-center gap-2' });
-    /* 替换 label 与输入框同一行（左侧），不单独占上方一行。 */
-    const replaceField = el('label', { class: 'flex min-w-[220px] flex-1 items-center gap-2' });
-    replaceField.append(
-      el('span', { class: 'tool-label mb-0 shrink-0' }, i18n.t('regex.sectionReplace')),
-      replaceInput
-    );
-    replaceRow.append(replaceField);
-    const replaceSection = section();
-    replaceSection.append(
-      replaceRow,
-      el('div', { class: 'text-[10px] text-fg-muted' }, i18n.t('regex.replaceHint')),
-      previewBox
-    );
+    const matchesSection = section();
+    matchesSection.classList.add('regex-matches');
+    matchesSection.append(countLabel, matchList);
 
     /* ---------- 常用片段 ---------- */
 
@@ -618,8 +483,9 @@
 
     /* ---------- 模式解释 ---------- */
 
-    const explainList = el('div', { class: 'flex flex-col gap-1' });
+    const explainList = el('div', { class: 'regex-explain-list flex flex-col gap-1' });
     const explainSection = section();
+    explainSection.classList.add('regex-explain');
     explainSection.append(
       el('div', { class: 'text-[10px] text-fg-muted' }, i18n.t('regex.explainHint')),
       explainList
@@ -722,7 +588,6 @@
       if (compiled.error) {
         countLabel.textContent = '';
         matchList.innerHTML = '';
-        previewBox.textContent = '';
         return;
       }
 
@@ -730,29 +595,27 @@
       countLabel.textContent = i18n.t('regex.matchCount', { count: result.total })
         + (result.truncated ? ' · ' + i18n.t('regex.matchTruncated', { limit: result.items.length, count: result.total }) : '');
       renderMatches(result);
-
-      previewBox.textContent = replacePreview(testInput.value, compiled.regex, replaceInput.value)
-        || i18n.t('regex.previewEmpty');
     }
 
     const scheduleUpdate = debounce(update, 180);
 
     patternInput.addEventListener('input', scheduleUpdate);
     testInput.addEventListener('input', scheduleUpdate);
-    replaceInput.addEventListener('input', scheduleUpdate);
 
-    // 800×550 主界面：表达式区横跨整行；下方左列测试文本与匹配结果，右列替换与模式解释。
-    container.classList.add('tool-cols');
-    patternSection.classList.add('span-all');
-    const testCol = el('div', { class: 'tool-col' });
-    testCol.appendChild(testSection);
-    const replaceCol = el('div', { class: 'tool-col' });
-    replaceCol.append(replaceSection, explainSection);
-    container.append(patternSection, testCol, replaceCol);
+    // 800×550 主界面：上方表达式 + 标志 + 常用片段，下方左列测试输入 + 模式解释，
+    // 右列匹配列表；fill 占满剩余高度，整个工具页无外层滚动，仅匹配列表内部滚动。
+    container.classList.add('regex-root');
+    const columns = el('div', { class: 'regex-columns' });
+    const leftCol = el('div', { class: 'tool-col min-h-0' });
+    leftCol.append(testSection, explainSection);
+    const rightCol = el('div', { class: 'tool-col min-h-0' });
+    rightCol.appendChild(matchesSection);
+    columns.append(leftCol, rightCol);
+    container.append(patternSection, columns);
 
     syncFlagButtons();
     update();
   }
 
-  window.ShipsToolRegistry.register({ id: 'regex', icon: 'regex', mount });
+  window.ShipsToolRegistry.register({ id: 'regex', icon: 'regex', mount, fill: true });
 })();

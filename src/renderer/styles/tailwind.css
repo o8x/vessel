@@ -2444,6 +2444,35 @@ body.file-window .fm-tree-row {
   flex: 1 1 auto;
   min-height: 0;
 }
+/* 正则测试注册 fill: true：整页占满剩余高度、无外层滚动条；
+   上方表达式区固定，下方左列测试输入 + 模式解释、右列匹配列表（列表内部滚动）。 */
+#content.tool-fill .regex-root > .regex-columns {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-card-gap);
+  min-height: 0;
+}
+.regex-columns > .tool-col {
+  min-width: 0;
+  min-height: 0;
+}
+.section.regex-input {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.section.regex-matches {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.section.regex-explain {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.regex-explain-list {
+  max-height: 92px;
+  overflow-y: auto;
+}
 .json-tree {
   height: 180px;
   overflow: auto;
