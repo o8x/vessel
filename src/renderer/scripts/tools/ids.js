@@ -5,7 +5,7 @@
    crypto.getRandomValues，并用「拒绝采样」保证每个字符均匀分布（不使用 Math.random）。 */
 
 (function registerIdsTool() {
-  const { el, section, inputField, resultRow, createSelect, segmented } = window.ShipsUI;
+  const { el, section, resultRow, createSelect, segmented, Icons } = window.ShipsUI;
   const i18n = window.ShipsI18n;
 
   i18n.extend({
@@ -32,6 +32,7 @@
         alphabetDigits: '数字',
         alphabetHex: '十六进制',
         classes: '密码字符类型',
+        classesPlaceholder: '选择字符类型',
         classLower: '小写字母',
         classUpper: '大写字母',
         classDigits: '数字',
@@ -70,6 +71,7 @@
         alphabetDigits: 'Digits',
         alphabetHex: 'Hexadecimal',
         classes: 'Character classes',
+        classesPlaceholder: 'Select character classes',
         classLower: 'Lowercase',
         classUpper: 'Uppercase',
         classDigits: 'Digits',
@@ -357,6 +359,96 @@
   };
   /* ===================== 纯逻辑区结束 ===================== */
 
+  /* 多选下拉（复用自绘 select 样式）：点击选项切换选中状态，菜单保持展开，点击外部关闭。 */
+  function createMultiSelect(config) {
+    const options = (config.options || []).slice();
+    const selected = new Set(config.values || []);
+    const placeholder = config.placeholder || '';
+    const separator = i18n.getLocale() === 'en' ? ', ' : '、';
+    const trigger = el('button', { type: 'button', class: 'select-trigger w-full' });
+    const label = el('span', { class: 'select-label' }, '');
+    const chevron = el('span', { class: 'select-chevron inline-flex' }, Icons.chevronDown(14));
+    trigger.append(label, chevron);
+    let menu = null;
+
+    function selectedOptions() {
+      return options.filter((item) => selected.has(item.value));
+    }
+
+    function syncLabel() {
+      const chosen = selectedOptions();
+      label.textContent = chosen.length ? chosen.map((item) => item.label).join(separator) : placeholder;
+    }
+
+    function close() {
+      if (!menu) return;
+      menu.remove();
+      menu = null;
+      trigger.classList.remove('open');
+      document.removeEventListener('mousedown', onDocDown, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onScroll, true);
+    }
+
+    function onDocDown(event) {
+      if (menu && !menu.contains(event.target) && !trigger.contains(event.target)) close();
+    }
+
+    function onScroll(event) {
+      if (menu && event.target && (event.target === menu || menu.contains(event.target))) return;
+      close();
+    }
+
+    function buildMenu() {
+      menu.innerHTML = '';
+      for (const item of options) {
+        const active = selected.has(item.value);
+        const opt = el('button', {
+          type: 'button',
+          class: `select-option${active ? ' active' : ''}`,
+          dataset: { value: item.value },
+        });
+        opt.appendChild(el('span', { class: 'select-option-label truncate' }, item.label));
+        if (active) opt.appendChild(el('span', { class: 'inline-flex' }, Icons.check(14)));
+        opt.addEventListener('click', () => {
+          if (selected.has(item.value)) selected.delete(item.value);
+          else selected.add(item.value);
+          syncLabel();
+          buildMenu();
+          config.onChange(selectedOptions().map((entry) => entry.value));
+        });
+        menu.appendChild(opt);
+      }
+    }
+
+    function open() {
+      if (menu) return;
+      menu = el('div', { class: 'select-menu' });
+      buildMenu();
+      document.body.appendChild(menu);
+      trigger.classList.add('open');
+      const rect = trigger.getBoundingClientRect();
+      menu.style.width = `${rect.width}px`;
+      menu.style.minWidth = `${rect.width}px`;
+      menu.style.maxWidth = `${rect.width}px`;
+      const menuWidth = menu.offsetWidth;
+      const menuHeight = menu.offsetHeight;
+      let left = rect.left;
+      left = Math.max(6, Math.min(left, window.innerWidth - menuWidth - 6));
+      let top = rect.bottom + 4;
+      if (top + menuHeight > window.innerHeight - 6) top = Math.max(6, rect.top - menuHeight - 4);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+      document.addEventListener('mousedown', onDocDown, true);
+      window.addEventListener('resize', close);
+      window.addEventListener('scroll', onScroll, true);
+    }
+
+    trigger.addEventListener('click', () => (menu ? close() : open()));
+    syncLabel();
+    return { el: trigger, getValues: () => selectedOptions().map((entry) => entry.value) };
+  }
+
   function mount(container) {
     const state = {
       type: 'uuid4',
@@ -404,9 +496,10 @@
       spellcheck: 'false',
     });
     lengthInput.value = String(state.length);
-    const lengthField = inputField(i18n.t('ids.length'), lengthInput);
+    const lengthLabel = el('div', { class: 'tool-label' }, i18n.t('ids.length'));
     const lengthHint = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, i18n.t('ids.lengthHintRandom'));
-    lengthField.appendChild(lengthHint);
+    const lengthBox = el('div', { class: 'min-w-0 flex-1' });
+    lengthBox.append(lengthLabel, lengthInput, lengthHint);
     lengthInput.addEventListener('change', () => {
       const min = state.type === 'password' ? 8 : 4;
       state.length = IDGEN.clamp(lengthInput.value, min, 64, state.length);
@@ -430,21 +523,14 @@
       },
     });
     alphabetSelect.el.style.width = '100%';
-    const alphabetField = inputField(i18n.t('ids.alphabet'), alphabetSelect.el);
+    const alphabetWrap = el('div', { class: 'min-w-0 flex-1' });
+    alphabetWrap.appendChild(alphabetSelect.el);
 
-    /* ---- 密码字符类型 ---- */
-    function classChip(key, labelKey) {
-      const input = el('input', { type: 'checkbox', class: 'accent-[var(--color-accent)]' });
-      input.checked = Boolean(state[key]);
-      const label = el('label', { class: 'chip cursor-pointer select-none' });
-      label.append(input, el('span', {}, i18n.t(labelKey)));
-      input.addEventListener('change', () => {
-        state[key] = input.checked;
-        generate();
-      });
-      return label;
-    }
+    /* 随机字符串：长度与字符集同一行、不显示 Label。 */
+    const optionsRow = el('div', { class: 'flex items-start gap-2' });
+    optionsRow.append(lengthBox, alphabetWrap);
 
+    /* ---- 密码字符类型（支持多选的下拉） ---- */
     const ambiguousInput = el('input', { type: 'checkbox', class: 'accent-[var(--color-accent)]' });
     const ambiguousLabel = el('label', { class: 'chip cursor-pointer select-none' });
     ambiguousLabel.setAttribute('data-tip', i18n.t('ids.excludeAmbiguousHint'));
@@ -454,20 +540,29 @@
       generate();
     });
 
+    const classSelect = createMultiSelect({
+      options: [
+        { value: 'lower', label: i18n.t('ids.classLower') },
+        { value: 'upper', label: i18n.t('ids.classUpper') },
+        { value: 'digits', label: i18n.t('ids.classDigits') },
+        { value: 'symbols', label: i18n.t('ids.classSymbols') },
+      ],
+      values: ['lower', 'upper', 'digits', 'symbols'].filter((key) => state[key]),
+      placeholder: i18n.t('ids.classesPlaceholder'),
+      onChange: (values) => {
+        for (const key of ['lower', 'upper', 'digits', 'symbols']) state[key] = values.indexOf(key) !== -1;
+        generate();
+      },
+    });
+
     const classBlock = el('div', {});
-    const classRow = el('div', { class: 'flex flex-wrap items-center gap-1.5' });
-    classRow.append(
-      classChip('lower', 'ids.classLower'),
-      classChip('upper', 'ids.classUpper'),
-      classChip('digits', 'ids.classDigits'),
-      classChip('symbols', 'ids.classSymbols'),
-      ambiguousLabel
-    );
-    classBlock.append(el('div', { class: 'tool-label' }, i18n.t('ids.classes')), classRow);
+    const classExtras = el('div', { class: 'mt-2 flex flex-wrap items-center gap-1.5' });
+    classExtras.appendChild(ambiguousLabel);
+    classBlock.append(el('div', { class: 'tool-label' }, i18n.t('ids.classes')), classSelect.el, classExtras);
 
     /* ---- 选项区（无独立小标题，归入「生成选项」模块） ---- */
     const optionSection = section();
-    optionSection.append(lengthField, alphabetField, classBlock);
+    optionSection.append(optionsRow, classBlock);
 
     /* ---- 结果区 ---- */
     const resultList = el('div', { class: 'flex flex-col gap-1.5' });
@@ -534,8 +629,9 @@
     function syncOptions() {
       const isRandom = state.type === 'random';
       const isPassword = state.type === 'password';
-      lengthField.classList.toggle('hidden', !isRandom && !isPassword);
-      alphabetField.classList.toggle('hidden', !isRandom);
+      lengthBox.classList.toggle('hidden', !isRandom && !isPassword);
+      lengthLabel.classList.toggle('hidden', isRandom);
+      alphabetWrap.classList.toggle('hidden', !isRandom);
       classBlock.classList.toggle('hidden', !isPassword);
       optionSection.classList.toggle('hidden', !isRandom && !isPassword);
       if (isRandom) {
