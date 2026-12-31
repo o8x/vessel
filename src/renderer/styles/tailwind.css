@@ -815,6 +815,10 @@ input[type='color'].swatch::-webkit-color-swatch {
   cursor: pointer;
   text-align: left;
 }
+/* 多选下拉：每个条目上下各留 1px 间距，避免相邻高亮条目粘连。 */
+.multi-select-menu .select-option {
+  margin: 1px 0;
+}
 .select-option:hover {
   background: var(--color-surface-2);
 }

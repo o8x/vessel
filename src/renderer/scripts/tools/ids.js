@@ -360,6 +360,7 @@
     const placeholder = config.placeholder || '';
     const separator = i18n.getLocale() === 'en' ? ', ' : '、';
     const trigger = el('button', { type: 'button', class: 'select-trigger w-full' });
+    trigger.style.width = '100%';
     const label = el('span', { class: 'select-label' }, '');
     const chevron = el('span', { class: 'select-chevron inline-flex' }, Icons.chevronDown(14));
     trigger.append(label, chevron);
@@ -417,7 +418,7 @@
 
     function open() {
       if (menu) return;
-      menu = el('div', { class: 'select-menu' });
+      menu = el('div', { class: 'select-menu multi-select-menu' });
       buildMenu();
       document.body.appendChild(menu);
       trigger.classList.add('open');
