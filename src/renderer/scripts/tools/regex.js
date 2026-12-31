@@ -40,8 +40,6 @@
         snippetDateTime: '日期时间',
         snippetWhitespace: '空白字符',
         snippetWord: '单词边界',
-        explainEmpty: '没有可解释的构造',
-        explainHint: '启发式扫描识别常见构造，非完整语法解析',
         flagG: '全局：匹配所有出现位置',
         flagI: '忽略大小写',
         flagM: '多行：^ 与 $ 匹配每行首尾',
@@ -110,8 +108,6 @@
         snippetDateTime: 'Date & time',
         snippetWhitespace: 'Whitespace',
         snippetWord: 'Word boundary',
-        explainEmpty: 'Nothing to explain',
-        explainHint: 'Heuristic scan of common constructs, not a full parser',
         flagG: 'Global: match every occurrence',
         flagI: 'Ignore case',
         flagM: 'Multiline: ^ and $ match each line',
@@ -486,10 +482,7 @@
     const explainList = el('div', { class: 'regex-explain-list flex flex-col gap-1' });
     const explainSection = section();
     explainSection.classList.add('regex-explain');
-    explainSection.append(
-      el('div', { class: 'text-[10px] text-fg-muted' }, i18n.t('regex.explainHint')),
-      explainList
-    );
+    explainSection.appendChild(explainList);
 
     /* ---------- 交互与渲染 ---------- */
 
@@ -562,10 +555,8 @@
     function renderExplain(pattern) {
       explainList.innerHTML = '';
       const found = explainPattern(pattern);
-      if (!found.length) {
-        explainList.appendChild(el('div', { class: 'text-[11px] text-fg-muted' }, i18n.t('regex.explainEmpty')));
-        return;
-      }
+      explainSection.classList.toggle('hidden', !found.length);
+      if (!found.length) return;
       const grouped = new Map();
       for (const item of found) {
         if (!grouped.has(item.id)) grouped.set(item.id, []);
