@@ -40,10 +40,7 @@
         invalid: '无法解码',
         textPlaceholder: '字符串：输入文本…',
         resultPlaceholder: '结果：转换结果会显示在这里…',
-        qrCopy: '复制',
         qrDownload: '下载到本地',
-        qrCopied: '已复制',
-        qrCopyFailed: '复制失败',
         qrSaveFailed: '保存失败：{error}',
         qrTooLong: '内容过长，无法生成二维码',
         qrEc: '纠错等级',
@@ -94,10 +91,7 @@
         invalid: 'Invalid input',
         textPlaceholder: 'Text: type text…',
         resultPlaceholder: 'Result: the converted result appears here…',
-        qrCopy: 'Copy',
         qrDownload: 'Download',
-        qrCopied: 'Copied',
-        qrCopyFailed: 'Copy failed',
         qrSaveFailed: 'Save failed: {error}',
         qrTooLong: 'Content is too long to encode as a QR code',
         qrEc: 'Error correction',
@@ -277,9 +271,15 @@
   function dmVersionOptions(format) {
     const list = format === 'rectangle' ? DM_RECT_VERSIONS : DM_SQUARE_VERSIONS;
     return [
+      { header: true, label: i18n.t('encode.qrVersion') },
       { value: '', label: i18n.t('encode.qrVersionAuto') },
       ...list.map((value) => ({ value, label: value.replace('x', '×') })),
     ];
+  }
+
+  /* 生成码参数下拉：不再单独显示 Label，把 Label 作为菜单第一个不可点分组项。 */
+  function withSelectLabel(label, options) {
+    return [{ header: true, label }, ...options];
   }
 
   function svgToPngDataUrl(svg, size) {
@@ -399,83 +399,65 @@
     const params = { ec: QR_ERROR_CORRECTION, size: 1024, version: 0, margin: 1 };
     const qrBox = el('div', { class: 'encode-media-image' });
     const qrNote = el('div', { class: 'qr-note' }, '');
-    const qrCopyBtn = el('button', { class: 'btn shrink-0', type: 'button' });
-    qrCopyBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(14)), el('span', {}, i18n.t('encode.qrCopy')));
-    const qrDownloadBtn = el('button', { class: 'btn shrink-0', type: 'button' });
-    qrDownloadBtn.append(
-      el('span', { class: 'inline-flex' }, Icons.download(14)),
-      el('span', {}, i18n.t('encode.qrDownload'))
-    );
-    qrCopyBtn.disabled = true;
+    const qrDownloadBtn = el('button', { class: 'encode-media-download', type: 'button' });
+    qrDownloadBtn.setAttribute('aria-label', i18n.t('encode.qrDownload'));
+    qrDownloadBtn.setAttribute('data-tip', i18n.t('encode.qrDownload'));
+    qrDownloadBtn.append(el('span', { class: 'inline-flex' }, Icons.download(16)));
     qrDownloadBtn.disabled = true;
     let currentQrSvg = null;
-    let qrCopiedTimer = null;
     let qrText = '';
 
-    function paramRow(label, control) {
-      const row = el('div', { class: 'encode-media-option' });
-      row.appendChild(el('span', {}, label));
-      row.appendChild(control);
-      return row;
-    }
-
-    const ecControl = segmented(
-      ['L', 'M', 'Q', 'H'].map((value) => ({ value, label: value })),
-      params.ec,
-      (value) => {
+    const ecControl = createSelect({
+      options: withSelectLabel(
+        i18n.t('encode.qrEc'),
+        ['L', 'M', 'Q', 'H'].map((value) => ({ value, label: value }))
+      ),
+      value: params.ec,
+      onChange: (value) => {
         params.ec = value;
         renderQr(qrText);
       },
-      { className: 'segment-compact' }
-    );
-    // 「尺寸」= 导出（复制 / 下载）PNG 的边长；预览自适应可用区域，故无需重绘。
+    });
+    // 「尺寸」= 导出 PNG 的边长；预览自适应可用区域，故无需重绘。
     const sizeControl = createSelect({
-      options: [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` })),
+      options: withSelectLabel(
+        i18n.t('encode.qrSize'),
+        [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` }))
+      ),
       value: params.size,
-      align: 'right',
-      className: 'shrink-0',
       onChange: (value) => {
         params.size = Number(value);
       },
     });
     const versionControl = createSelect({
-      options: [
+      options: withSelectLabel(i18n.t('encode.qrVersion'), [
         { value: 0, label: i18n.t('encode.qrVersionAuto') },
         ...Array.from({ length: 40 }, (_v, i) => ({ value: i + 1, label: String(i + 1) })),
-      ],
+      ]),
       value: params.version,
-      align: 'right',
-      className: 'shrink-0',
       onChange: (value) => {
         params.version = Number(value);
         renderQr(qrText);
       },
     });
-
     const marginControl = createSelect({
-      options: [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) })),
+      options: withSelectLabel(
+        i18n.t('encode.qrMargin'),
+        [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) }))
+      ),
       value: params.margin,
-      align: 'right',
-      className: 'shrink-0',
       onChange: (value) => {
         params.margin = Number(value);
         renderQr(qrText);
       },
     });
 
-    const qrActions = el('div', { class: 'encode-media-actions' });
-    qrActions.append(qrCopyBtn, qrDownloadBtn);
     const qrParams = el('div', { class: 'encode-media-options' });
-    qrParams.append(
-      paramRow(i18n.t('encode.qrEc'), ecControl.root),
-      paramRow(i18n.t('encode.qrSize'), sizeControl.el),
-      paramRow(i18n.t('encode.qrVersion'), versionControl.el),
-      paramRow(i18n.t('encode.qrMargin'), marginControl.el)
-    );
+    qrParams.append(ecControl.el, sizeControl.el, versionControl.el, marginControl.el);
     const qrPreview = el('div', { class: 'encode-media-preview' });
-    qrPreview.append(qrBox, qrNote);
+    qrPreview.append(qrBox, qrNote, qrDownloadBtn);
     qrPane = el('div', { class: 'encode-media-pane hidden' });
-    qrPane.append(qrParams, qrPreview, qrActions);
+    qrPane.append(qrPreview, qrParams);
 
     function renderQr(text) {
       qrText = text;
@@ -484,7 +466,6 @@
       qrNote.textContent = '';
       qrNote.style.color = '';
       if (!text || typeof window.qrcode !== 'function') {
-        qrCopyBtn.disabled = true;
         qrDownloadBtn.disabled = true;
         return;
       }
@@ -500,35 +481,12 @@
         currentQrSvg = qrBox.querySelector('svg');
         // 二维码库默认左上对齐（xMinYMin），预览区比图像宽时改回居中。
         if (currentQrSvg) currentQrSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        qrCopyBtn.disabled = false;
         qrDownloadBtn.disabled = false;
       } catch (err) {
-        qrCopyBtn.disabled = true;
         qrDownloadBtn.disabled = true;
         qrNote.textContent = i18n.t('encode.qrTooLong');
         qrNote.style.color = 'var(--color-danger)';
       }
-    }
-
-    async function copyQr() {
-      if (!currentQrSvg) return;
-      const label = qrCopyBtn.lastChild;
-      try {
-        const dataUrl = await svgToPngDataUrl(currentQrSvg, params.size);
-        const res = await window.ships.copyImage(dataUrl);
-        if (!res || !res.ok) throw new Error((res && res.error) || 'error');
-      } catch (err) {
-        qrNote.textContent = i18n.t('encode.qrCopyFailed');
-        qrNote.style.color = 'var(--color-danger)';
-        return;
-      }
-      qrCopyBtn.classList.add('btn-accent');
-      if (label) label.textContent = i18n.t('encode.qrCopied');
-      clearTimeout(qrCopiedTimer);
-      qrCopiedTimer = setTimeout(() => {
-        qrCopyBtn.classList.remove('btn-accent');
-        if (label) label.textContent = i18n.t('encode.qrCopy');
-      }, 1200);
     }
 
     async function downloadQr() {
@@ -544,7 +502,6 @@
       }
     }
 
-    qrCopyBtn.addEventListener('click', copyQr);
     qrDownloadBtn.addEventListener('click', downloadQr);
 
     const body = section();
@@ -748,44 +705,39 @@
       updateStats();
     }
 
-    // Data Matrix：与二维码相同的「选项在上方、图像在下方」面板，参数为形状 / 尺寸 / 版本 / 边框。
+    // Data Matrix：与二维码相同「左图右选项」面板，参数为形状 / 尺寸 / 版本 / 边框。
     const dmParams = { format: 'square', size: 1024, version: '', margin: 1 };
     const dmBox = el('div', { class: 'encode-media-image' });
     const dmNote = el('div', { class: 'qr-note' }, '');
-    const dmCopyBtn = el('button', { class: 'btn shrink-0', type: 'button' });
-    dmCopyBtn.append(el('span', { class: 'inline-flex' }, Icons.copy(14)), el('span', {}, i18n.t('encode.qrCopy')));
-    const dmDownloadBtn = el('button', { class: 'btn shrink-0', type: 'button' });
-    dmDownloadBtn.append(
-      el('span', { class: 'inline-flex' }, Icons.download(14)),
-      el('span', {}, i18n.t('encode.qrDownload'))
-    );
-    dmCopyBtn.disabled = true;
+    const dmDownloadBtn = el('button', { class: 'encode-media-download', type: 'button' });
+    dmDownloadBtn.setAttribute('aria-label', i18n.t('encode.qrDownload'));
+    dmDownloadBtn.setAttribute('data-tip', i18n.t('encode.qrDownload'));
+    dmDownloadBtn.append(el('span', { class: 'inline-flex' }, Icons.download(16)));
     dmDownloadBtn.disabled = true;
     let currentDmSvg = null;
-    let dmCopiedTimer = null;
     let dmText = '';
 
-    const dmFormatControl = segmented(
-      [
+    const dmFormatControl = createSelect({
+      options: withSelectLabel(i18n.t('encode.dmFormat'), [
         { value: 'square', label: i18n.t('encode.dmSquare') },
         { value: 'rectangle', label: i18n.t('encode.dmRectangle') },
-      ],
-      dmParams.format,
-      (value) => {
+      ]),
+      value: dmParams.format,
+      onChange: (value) => {
         dmParams.format = value;
         dmParams.version = '';
         dmVersionControl.setOptions(dmVersionOptions(value));
         dmVersionControl.setValue('');
         renderDm(dmText);
       },
-      { className: 'segment-compact' }
-    );
+    });
 
     const dmSizeControl = createSelect({
-      options: [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` })),
+      options: withSelectLabel(
+        i18n.t('encode.qrSize'),
+        [256, 512, 1024, 2048].map((value) => ({ value, label: `${value}px` }))
+      ),
       value: dmParams.size,
-      align: 'right',
-      className: 'shrink-0',
       onChange: (value) => {
         dmParams.size = Number(value);
       },
@@ -794,8 +746,6 @@
     const dmVersionControl = createSelect({
       options: dmVersionOptions(dmParams.format),
       value: dmParams.version,
-      align: 'right',
-      className: 'shrink-0',
       onChange: (value) => {
         dmParams.version = String(value);
         renderDm(dmText);
@@ -803,29 +753,28 @@
     });
 
     const dmMarginControl = createSelect({
-      options: [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) })),
+      options: withSelectLabel(
+        i18n.t('encode.qrMargin'),
+        [0, 1, 2, 3, 4, 6, 8].map((value) => ({ value, label: String(value) }))
+      ),
       value: dmParams.margin,
-      align: 'right',
-      className: 'shrink-0',
       onChange: (value) => {
         dmParams.margin = Number(value);
         renderDm(dmText);
       },
     });
 
-    const dmActions = el('div', { class: 'encode-media-actions' });
-    dmActions.append(dmCopyBtn, dmDownloadBtn);
     const dmParamsBox = el('div', { class: 'encode-media-options' });
     dmParamsBox.append(
-      paramRow(i18n.t('encode.dmFormat'), dmFormatControl.root),
-      paramRow(i18n.t('encode.qrSize'), dmSizeControl.el),
-      paramRow(i18n.t('encode.qrVersion'), dmVersionControl.el),
-      paramRow(i18n.t('encode.qrMargin'), dmMarginControl.el)
+      dmFormatControl.el,
+      dmSizeControl.el,
+      dmVersionControl.el,
+      dmMarginControl.el
     );
     const dmPreview = el('div', { class: 'encode-media-preview' });
-    dmPreview.append(dmBox, dmNote);
+    dmPreview.append(dmBox, dmNote, dmDownloadBtn);
     dmPane = el('div', { class: 'encode-media-pane hidden' });
-    dmPane.append(dmParamsBox, dmPreview, dmActions);
+    dmPane.append(dmPreview, dmParamsBox);
     mediaHost.append(qrPane, dmPane);
 
     function renderDm(text) {
@@ -835,7 +784,6 @@
       dmNote.textContent = '';
       dmNote.style.color = '';
       if (!text || !window.bwipjs || typeof window.bwipjs.toSVG !== 'function') {
-        dmCopyBtn.disabled = true;
         dmDownloadBtn.disabled = true;
         return;
       }
@@ -850,35 +798,12 @@
         });
         dmBox.innerHTML = svg;
         currentDmSvg = dmBox.querySelector('svg');
-        dmCopyBtn.disabled = false;
         dmDownloadBtn.disabled = false;
       } catch (err) {
-        dmCopyBtn.disabled = true;
         dmDownloadBtn.disabled = true;
         dmNote.textContent = i18n.t('encode.dmTooLong');
         dmNote.style.color = 'var(--color-danger)';
       }
-    }
-
-    async function copyDm() {
-      if (!currentDmSvg) return;
-      const label = dmCopyBtn.lastChild;
-      try {
-        const dataUrl = await svgToPngDataUrl(currentDmSvg, dmParams.size);
-        const res = await window.ships.copyImage(dataUrl);
-        if (!res || !res.ok) throw new Error((res && res.error) || 'error');
-      } catch (err) {
-        dmNote.textContent = i18n.t('encode.qrCopyFailed');
-        dmNote.style.color = 'var(--color-danger)';
-        return;
-      }
-      dmCopyBtn.classList.add('btn-accent');
-      if (label) label.textContent = i18n.t('encode.qrCopied');
-      clearTimeout(dmCopiedTimer);
-      dmCopiedTimer = setTimeout(() => {
-        dmCopyBtn.classList.remove('btn-accent');
-        if (label) label.textContent = i18n.t('encode.qrCopy');
-      }, 1200);
     }
 
     async function downloadDm() {
@@ -894,16 +819,10 @@
       }
     }
 
-    dmCopyBtn.addEventListener('click', copyDm);
     dmDownloadBtn.addEventListener('click', downloadDm);
 
     container.append(body, textToolsSection);
     showMedia('');
-
-    return () => {
-      clearTimeout(qrCopiedTimer);
-      clearTimeout(dmCopiedTimer);
-    };
   }
 
   window.ShipsToolRegistry.register({ id: 'encode', icon: 'swap', mount, fill: true });
