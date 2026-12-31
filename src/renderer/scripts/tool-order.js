@@ -7,7 +7,7 @@ window.ShipsToolOrder = [
     "timestamp", // 时间戳转换
     "subnet", // IP / 网段与掩码计算
     "encode", // 文本处理（编码转换 + 二维码 / Data Matrix + 大小写 / 行处理 / 统计）
-    "radix", // 进制转换 + 单位转换（字节 / 位 / KiB–TiB / Kbps–Gbps）
+    "radix", // 进制转换 + 单位转换（字节 / 位 / KiB–TiB / Mbps–Gbps）
     "json", // JSON 格式化
     "hash", // 哈希计算（MD5 / SHA1 / SHA256）
     "regex", // 正则测试（匹配 / 捕获组 / 替换预览 / 模式解释）

@@ -38,7 +38,6 @@
         unitMib: 'MiB',
         unitGib: 'GiB',
         unitTib: 'TiB',
-        unitKbps: 'Kbps',
         unitMbps: 'Mbps',
         unitGbps: 'Gbps',
         invalid: '请输入有效的数字',
@@ -66,7 +65,6 @@
         unitMib: 'MiB',
         unitGib: 'GiB',
         unitTib: 'TiB',
-        unitKbps: 'Kbps',
         unitMbps: 'Mbps',
         unitGbps: 'Gbps',
         invalid: 'Enter a valid number',
@@ -198,7 +196,7 @@
 
   /* ---------- 单位转换 ---------- */
 
-  // 换算基准：字节。Kbps / Mbps / Gbps 按 1 位 = 1/8 字节（十进制 1000 进位）换算。
+  // 换算基准：字节。Mbps / Gbps 按 1 位 = 1/8 字节（十进制 1000 进位）换算。
   const UNITS = [
     { key: 'byte', factor: 1, labelKey: 'units.unitByte', placeholder: '1024' },
     { key: 'bit', factor: 1 / 8, labelKey: 'units.unitBit', placeholder: '8192' },
@@ -206,7 +204,6 @@
     { key: 'mib', factor: 1024 ** 2, labelKey: 'units.unitMib', placeholder: '1' },
     { key: 'gib', factor: 1024 ** 3, labelKey: 'units.unitGib', placeholder: '1' },
     { key: 'tib', factor: 1024 ** 4, labelKey: 'units.unitTib', placeholder: '1' },
-    { key: 'kbps', factor: 1000 / 8, labelKey: 'units.unitKbps', placeholder: '8' },
     { key: 'mbps', factor: 1000 ** 2 / 8, labelKey: 'units.unitMbps', placeholder: '8' },
     { key: 'gbps', factor: 1000 ** 3 / 8, labelKey: 'units.unitGbps', placeholder: '8' },
   ];
