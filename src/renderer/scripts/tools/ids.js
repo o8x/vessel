@@ -23,8 +23,6 @@
         typePassword: '密码',
         hint: '随机数来自系统密码学随机源（CSPRNG），可用于密钥、令牌与密码。',
         length: '长度',
-        lengthHintRandom: '4 - 64 位',
-        lengthHintPassword: '8 - 64 位',
         alphabet: '字符集',
         alphabetLower: '小写字母',
         alphabetUpper: '大写字母',
@@ -38,7 +36,6 @@
         classDigits: '数字',
         classSymbols: '符号',
         excludeAmbiguous: '排除易混淆字符',
-        excludeAmbiguousHint: '去掉 I l 1 O 0',
         result: '生成结果',
         item: '第 {n} 个',
         empty: '暂无结果',
@@ -62,8 +59,6 @@
         typePassword: 'Password',
         hint: 'Randomness comes from the system CSPRNG; safe for keys, tokens and passwords.',
         length: 'Length',
-        lengthHintRandom: '4 - 64 chars',
-        lengthHintPassword: '8 - 64 chars',
         alphabet: 'Alphabet',
         alphabetLower: 'Lowercase letters',
         alphabetUpper: 'Uppercase letters',
@@ -77,7 +72,6 @@
         classDigits: 'Digits',
         classSymbols: 'Symbols',
         excludeAmbiguous: 'Exclude look-alikes',
-        excludeAmbiguousHint: 'Drops I l 1 O 0',
         result: 'Results',
         item: 'No. {n}',
         empty: 'Nothing generated yet',
@@ -497,9 +491,8 @@
     });
     lengthInput.value = String(state.length);
     const lengthLabel = el('div', { class: 'tool-label' }, i18n.t('ids.length'));
-    const lengthHint = el('div', { class: 'mt-1 text-[10px] text-fg-muted' }, i18n.t('ids.lengthHintRandom'));
-    const lengthBox = el('div', { class: 'min-w-0 flex-1' });
-    lengthBox.append(lengthLabel, lengthInput, lengthHint);
+    const lengthBox = el('div', { class: 'w-[96px] shrink-0' });
+    lengthBox.append(lengthLabel, lengthInput);
     lengthInput.addEventListener('change', () => {
       const min = state.type === 'password' ? 8 : 4;
       state.length = IDGEN.clamp(lengthInput.value, min, 64, state.length);
@@ -526,43 +519,35 @@
     const alphabetWrap = el('div', { class: 'min-w-0 flex-1' });
     alphabetWrap.appendChild(alphabetSelect.el);
 
-    /* 随机字符串：长度与字符集同一行、不显示 Label。 */
-    const optionsRow = el('div', { class: 'flex items-start gap-2' });
-    optionsRow.append(lengthBox, alphabetWrap);
-
-    /* ---- 密码字符类型（支持多选的下拉） ---- */
-    const ambiguousInput = el('input', { type: 'checkbox', class: 'accent-[var(--color-accent)]' });
-    const ambiguousLabel = el('label', { class: 'chip cursor-pointer select-none' });
-    ambiguousLabel.setAttribute('data-tip', i18n.t('ids.excludeAmbiguousHint'));
-    ambiguousLabel.append(ambiguousInput, el('span', {}, i18n.t('ids.excludeAmbiguous')));
-    ambiguousInput.addEventListener('change', () => {
-      state.excludeAmbiguous = ambiguousInput.checked;
-      generate();
-    });
-
+    /* 密码字符类型（支持多选的下拉，含「排除易混淆字符」）。 */
     const classSelect = createMultiSelect({
       options: [
         { value: 'lower', label: i18n.t('ids.classLower') },
         { value: 'upper', label: i18n.t('ids.classUpper') },
         { value: 'digits', label: i18n.t('ids.classDigits') },
         { value: 'symbols', label: i18n.t('ids.classSymbols') },
+        { value: 'excludeAmbiguous', label: i18n.t('ids.excludeAmbiguous') },
       ],
-      values: ['lower', 'upper', 'digits', 'symbols'].filter((key) => state[key]),
+      values: ['lower', 'upper', 'digits', 'symbols']
+        .filter((key) => state[key])
+        .concat(state.excludeAmbiguous ? ['excludeAmbiguous'] : []),
       placeholder: i18n.t('ids.classesPlaceholder'),
       onChange: (values) => {
         for (const key of ['lower', 'upper', 'digits', 'symbols']) state[key] = values.indexOf(key) !== -1;
+        state.excludeAmbiguous = values.indexOf('excludeAmbiguous') !== -1;
         generate();
       },
     });
+    const classBlock = el('div', { class: 'min-w-0 flex-1' });
+    classBlock.append(el('div', { class: 'tool-label' }, i18n.t('ids.classes')), classSelect.el);
 
-    const classBlock = el('div', {});
-    const classExtras = el('div', { class: 'mt-2 flex flex-wrap items-center gap-1.5' });
-    classExtras.appendChild(ambiguousLabel);
-    classBlock.append(el('div', { class: 'tool-label' }, i18n.t('ids.classes')), classSelect.el, classExtras);
+    /* 长度与字符集 / 密码字符类型合并到同一行；不显示长度范围提示行。 */
+    const optionsRow = el('div', { class: 'flex items-start gap-2' });
+    optionsRow.append(lengthBox, alphabetWrap, classBlock);
 
     /* ---- 选项区（无独立小标题，归入「生成选项」模块） ---- */
     const optionSection = section();
-    optionSection.append(optionsRow, classBlock);
+    optionSection.appendChild(optionsRow);
 
     /* ---- 结果区 ---- */
     const resultList = el('div', { class: 'flex flex-col gap-1.5' });
@@ -636,14 +621,12 @@
       optionSection.classList.toggle('hidden', !isRandom && !isPassword);
       if (isRandom) {
         lengthInput.min = '4';
-        lengthHint.textContent = i18n.t('ids.lengthHintRandom');
         if (state.length < 4) {
           state.length = 4;
           lengthInput.value = '4';
         }
       } else if (isPassword) {
         lengthInput.min = '8';
-        lengthHint.textContent = i18n.t('ids.lengthHintPassword');
         if (state.length < 8) {
           state.length = 8;
           lengthInput.value = '8';
