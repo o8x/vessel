@@ -457,7 +457,7 @@
     });
     const matchesSection = section();
     matchesSection.classList.add('regex-matches');
-    matchesSection.append(countLabel, matchList);
+    matchesSection.append(matchList, countLabel);
 
     /* ---------- 常用片段 ---------- */
 
