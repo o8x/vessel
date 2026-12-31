@@ -2,6 +2,40 @@
 
 > 记录面向用户的功能变化，技术细节不在此展开。
 
+## v6.19.0 - 2026-12-31
+
+### 新增
+
+- Merge password length and class type rows and dropdown options
+- Heading to nutrient input section
+- Remove recommended foreground and set list item height to 40px
+- Combine random string options row and add password multi-select
+- Adjust ID generator options and 2FA heading
+- Remove alpha formats and align color format labels
+- Move ID generator to right column and remove batch buttons
+- Refine color converter contrast layout and foreground sync
+- Replace random color with copy RGB and fix button widths
+- Remove regex explanation feature
+- Remove regex replace feature and use fill layout
+- Move regex flags to toggle buttons and remove clear/copy buttons
+- Make subnet count an independent module on the right column
+- Refine code preview options layout and hover download button
+- Use single-column label-input rows in unit converter
+- File drag support to hash tool and editor
+- Resize main window to 800x550 and adapt tool layouts
+- Show QR and Data Matrix in text tools result panel
+
+### 修复
+
+- Restore random color button alongside copy buttons
+- Align regex flags field with pattern input
+- Prevent unit conversion drift on blur
+- Remove Kbps from unit converter
+- Default both code borders to 2
+- Hide image code options when input is empty
+- Keep normal header and non-scrollable full-height layout in text tools
+- Persist dragged terminal position during mini zoom
+
 ## v6.18.0 - 2026-12-29
 
 ### 新增
