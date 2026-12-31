@@ -2566,11 +2566,19 @@ body.file-window .fm-tree-row {
 .tool-col.span-all {
   grid-column: 1 / -1;
 }
-/* 颜色工具：顶部输入行跨整行；下方左列格式换算与右列对比度各占 50%，
+/* 颜色工具注册 fill: true：整页占满剩余高度且无外层上下滚动；
+   顶部输入行跨整行，下方左列格式换算与右列对比度各占 50%，
    两列等高拉伸，对比度卡片填满右侧剩余高度。 */
-.tool-body.color-layout {
+#content.tool-fill > .tool-body.color-layout {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
   align-items: stretch;
+  min-height: 0;
+}
+#content.tool-fill > .tool-body.color-layout > .span-all {
+  grid-column: 1 / -1;
 }
 .tool-body.color-layout .tool-col {
   min-height: 0;
@@ -2578,6 +2586,9 @@ body.file-window .fm-tree-row {
 .tool-body.color-layout .tool-col > .section {
   flex: 1 1 auto;
   min-height: 0;
+}
+.color-hint:empty {
+  display: none;
 }
 /* Hash 工具：单行输入 / 单行文件选择按钮；10 个结果行在宽主界面里两列排布。 */
 .hash-source .field,

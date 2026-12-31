@@ -597,7 +597,7 @@
       placeholder: i18n.t('color.placeholder'),
     });
 
-    const colorHint = el('div', { class: 'mt-1 text-[10px]' }, '');
+    const colorHint = el('div', { class: 'color-hint mt-1 text-[10px]' }, '');
     const colorField = inputField('', colorInput);
     colorField.appendChild(colorHint);
 
@@ -938,5 +938,5 @@
     container.append(inputSection, leftCol, rightCol);
   }
 
-  window.ShipsToolRegistry.register({ id: 'color', icon: 'color', mount });
+  window.ShipsToolRegistry.register({ id: 'color', icon: 'color', mount, fill: true });
 })();
